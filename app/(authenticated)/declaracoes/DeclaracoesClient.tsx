@@ -63,12 +63,12 @@ function formatCpfDisplay(raw: string): string {
 
 function buildDefaultDeclarationText(nurse: NurseOption): string {
   const cpfFormatted = formatCpfDisplay(nurse.cpf)
-  const roleLabel = nurse.role || 'Servidor(a)'
+  const roleLabel = (nurse.role || 'Servidor(a)').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
   const vinculoPart = nurse.vinculo ? `, sob o vínculo de ${nurse.vinculo}` : ''
   const admBr = formatDateBr(nurse.admissionDate)
   const admPart = admBr ? `, admitido(a) em ${admBr}` : ''
 
-  return `Declaramos, para os devidos fins que se fizerem necessários, que ${nurse.name.toUpperCase()}, inscrito(a) no CPF sob o nº ${cpfFormatted}, exerce a função de ${roleLabel.toUpperCase()}${vinculoPart}${admPart}, lotado(a) no Hospital Municipal de Açailândia — HMA, unidade vinculada à Secretaria Municipal de Saúde (SEMUS) da Prefeitura Municipal de Açailândia — MA, encontrando-se em pleno exercício de suas atividades.\n\nPor ser expressão da verdade, firmamos a presente declaração.`
+  return `Declaramos, para os devidos fins que se fizerem necessários, que ${nurse.name.toUpperCase()}, inscrito(a) no CPF sob o nº ${cpfFormatted}, exerce a função de ${roleLabel}${vinculoPart}${admPart}, lotado(a) no Hospital Municipal de Açailândia — HMA, unidade vinculada à Secretaria Municipal de Saúde (SEMUS) da Prefeitura Municipal de Açailândia — MA, encontrando-se em pleno exercício de suas atividades.\n\nPor ser expressão da verdade, firmamos a presente declaração.`
 }
 
 function escapeHtml(s: string) {

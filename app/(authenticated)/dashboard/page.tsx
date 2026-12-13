@@ -1,7 +1,7 @@
 import { getUserDashboardData, getCoordinationRequests, getTimeOffRequests, getRecentAbsences, getAbsenceSettings, getBirthdaysForMonth } from '@/app/actions'
 import { getSwapRequests } from '@/app/swap-actions'
 import { redirect } from 'next/navigation'
-import { getCurrentPortalConfig } from '@/lib/portal-session'
+import { getCurrentPortalConfig, getCurrentSessionUser } from '@/lib/portal-session'
 import MyShifts from './MyShifts'
 import AdminDailySchedule from './AdminDailySchedule'
 import PendingSwapsList from './PendingSwapsList'
@@ -15,18 +15,9 @@ export default async function DashboardPage({
   searchParams?: { month?: string; year?: string; birthdayMonth?: string }
 }) {
   const portalConfig = getCurrentPortalConfig()
-  const [data, recentAbsences, absenceSettings, swaps] = await Promise.all([
-    getUserDashboardData(),
-    getRecentAbsences(),
-    getAbsenceSettings(),
-    getSwapRequests()
-  ])
-
-  if (!data) {
-    redirect(portalConfig.loginPath)
-  }
-
-  const { shifts, timeOffs, user } = data
+  const sessionUser = getCurrentSessionUser()
+  const sessionRole = String(sessionUser?.role || '').toUpperCase()
+  const isCoordFromSession = sessionRole === 'COORDENADOR' || sessionRole === 'COORDENACAO_GERAL'
 
   const now = new Date()
   const rawMonth = searchParams?.month ? parseInt(searchParams.month, 10) : NaN
@@ -36,20 +27,37 @@ export default async function DashboardPage({
   const selectedMonth = rawMonth >= 1 && rawMonth <= 12 ? rawMonth : now.getMonth() + 1
   const selectedYear = rawYear >= 2000 && rawYear <= 2100 ? rawYear : now.getFullYear()
   const selectedBirthdayMonth = rawBirthdayMonth >= 1 && rawBirthdayMonth <= 12 ? rawBirthdayMonth : now.getMonth() + 1
-  const birthdays = await getBirthdaysForMonth(selectedBirthdayMonth)
+
+  // Executa todas as consultas do Dashboard em UMA unica rodada paralela
+  const [data, recentAbsences, absenceSettings, swaps, birthdays, coordDataPreload, timeOffDataPreload] = await Promise.all([
+    getUserDashboardData(),
+    getRecentAbsences(),
+    getAbsenceSettings(),
+    getSwapRequests(),
+    getBirthdaysForMonth(selectedBirthdayMonth),
+    isCoordFromSession ? getCoordinationRequests() : Promise.resolve(null),
+    isCoordFromSession ? getTimeOffRequests() : Promise.resolve(null),
+  ])
+
+  if (!data) {
+    redirect(portalConfig.loginPath)
+  }
+
+  const { shifts, timeOffs, user } = data
 
   let coordinatorAbsences: any[] = []
   let coordinatorPayments: any[] = []
   let coordinatorGeneralRequests: any[] = []
   let coordinatorTimeOffs = timeOffs
-
   let coordinatorNurses: any[] = []
 
   if (user.role === 'COORDENADOR' || user.role === 'COORDENACAO_GERAL') {
-    const [coordData, timeOffData] = await Promise.all([
-      getCoordinationRequests(),
-      getTimeOffRequests(),
-    ])
+    const [coordData, timeOffData] = coordDataPreload && timeOffDataPreload
+      ? [coordDataPreload, timeOffDataPreload]
+      : await Promise.all([
+          getCoordinationRequests(),
+          getTimeOffRequests(),
+        ])
 
     coordinatorAbsences = coordData.absences || []
     coordinatorPayments = coordData.paymentRequests || []
@@ -62,6 +70,21 @@ export default async function DashboardPage({
     if (!dateString) return ''
     const [year, month, day] = dateString.split('-')
     return `${day}/${month}/${year}`
+  }
+
+  const formatBirthdayName = (rawName: string) => {
+    const parts = String(rawName || '').trim().split(/\s+/).filter(Boolean)
+    if (parts.length <= 2) return parts.join(' ')
+    const first = parts[0]
+    const second = parts[1]
+    if (
+      first.length <= 2 ||
+      second.length <= 2 ||
+      ['DOS', 'DAS'].includes(second.toUpperCase())
+    ) {
+      return parts.slice(0, 3).join(' ')
+    }
+    return parts.slice(0, 2).join(' ')
   }
 
   const getStatusColor = (status: string) => {
@@ -265,7 +288,7 @@ export default async function DashboardPage({
             {birthdays.map((b: any) => (
               <div key={b.id} className="flex items-center gap-3 px-3 py-2 rounded-2xl border border-slate-200/80 bg-white hover:border-blue-300 hover:bg-blue-50/35 transition-all">
                 <span className="w-9 h-8 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center font-black text-sm text-blue-800 shrink-0">{String(b.day).padStart(2, '0')}</span>
-                <span className="text-sm font-semibold text-slate-800 truncate">{String(b.name || '').split(' ').slice(0, 2).join(' ')}</span>
+                <span className="text-sm font-semibold text-slate-800 truncate">{formatBirthdayName(b.name)}</span>
               </div>
             ))}
           </div>

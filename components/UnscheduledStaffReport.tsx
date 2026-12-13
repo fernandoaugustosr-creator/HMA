@@ -1,8 +1,9 @@
 'use client'
 
-import React, { useMemo, useState } from 'react'
-import { X, Search, ExternalLink, Clock, Printer, UserX, ArrowUpDown } from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { X, Search, ExternalLink, Clock, Printer, UserX, ArrowUpDown, Trash2 } from 'lucide-react'
 import Image from 'next/image'
+import { deleteNurse } from '@/app/actions'
 import logoHma from '@/public/logo-hma.png'
 import logoPrefeitura from '@/public/logo-prefeitura.png'
 
@@ -76,19 +77,60 @@ export default function UnscheduledStaffReport({
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'BAIXADO'>('ACTIVE')
   const [timeFilter, setTimeFilter] = useState<'ALL' | 'NEVER' | '3M' | '6M' | '12M'>('ALL')
   const [sortBy, setSortBy] = useState<'TIME_DESC' | 'NAME_ASC'>('TIME_DESC')
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set())
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null)
+
+  useEffect(() => {
+    if (!feedback) return
+    const t = setTimeout(() => setFeedback(null), 3500)
+    return () => clearTimeout(t)
+  }, [feedback])
+
+  const remainingRows = useMemo(
+    () => data.rows.filter(r => !deletedIds.has(r.id)),
+    [data.rows, deletedIds]
+  )
+
+  const handleDeleteNurse = async (row: UnscheduledStaffRow) => {
+    if (deletingId) return
+    const confirmed = window.confirm(
+      `Tem certeza que deseja EXCLUIR PERMANENTEMENTE "${row.name}" do banco de dados?\n\nEsta ação removerá o cadastro e não pode ser desfeita.`
+    )
+    if (!confirmed) return
+
+    setDeletingId(row.id)
+    try {
+      const res = await deleteNurse(row.id)
+      if (res?.success) {
+        setDeletedIds(prev => {
+          const next = new Set(prev)
+          next.add(row.id)
+          return next
+        })
+        setFeedback({ type: 'ok', msg: `${row.name} excluído(a) permanentemente do banco de dados.` })
+      } else {
+        setFeedback({ type: 'err', msg: res?.message || 'Erro ao excluir servidor.' })
+      }
+    } catch (e: any) {
+      setFeedback({ type: 'err', msg: e?.message || 'Erro inesperado ao excluir servidor.' })
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   const activeRowsCount = useMemo(
-    () => data.rows.filter(r => !r.isBaixado).length,
-    [data.rows]
+    () => remainingRows.filter(r => !r.isBaixado).length,
+    [remainingRows]
   )
   const neverScheduledCount = useMemo(
-    () => data.rows.filter(r => !r.isBaixado && r.monthsWithoutSchedule === null).length,
-    [data.rows]
+    () => remainingRows.filter(r => !r.isBaixado && r.monthsWithoutSchedule === null).length,
+    [remainingRows]
   )
 
   const filteredRows = useMemo(() => {
     const q = searchTerm.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    const list = data.rows.filter(r => {
+    const list = remainingRows.filter(r => {
       if (statusFilter === 'ACTIVE' && r.isBaixado) return false
       if (statusFilter === 'BAIXADO' && !r.isBaixado) return false
       if (roleFilter !== 'ALL' && r.roleGroup !== roleFilter) return false
@@ -118,7 +160,7 @@ export default function UnscheduledStaffReport({
     })
 
     return list
-  }, [data.rows, searchTerm, roleFilter, statusFilter, timeFilter, sortBy])
+  }, [remainingRows, searchTerm, roleFilter, statusFilter, timeFilter, sortBy])
 
   const yearOptions = useMemo(() => {
     const cur = new Date().getFullYear()
@@ -277,7 +319,7 @@ export default function UnscheduledStaffReport({
         <div className="px-6 py-3.5 bg-slate-50/90 border-b border-slate-200/80 grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
           <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-2.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Cadastrados</p>
-            <p className="text-xl font-black text-slate-900">{data.totalRegistered}</p>
+            <p className="text-xl font-black text-slate-900">{Math.max(0, data.totalRegistered - deletedIds.size)}</p>
           </div>
           <div className="bg-white rounded-2xl border border-emerald-200/70 px-4 py-2.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Escalados em {monthName}</p>
@@ -292,6 +334,21 @@ export default function UnscheduledStaffReport({
             <p className="text-xl font-black text-rose-700">{neverScheduledCount}</p>
           </div>
         </div>
+
+        {feedback && (
+          <div
+            className={`mx-6 mt-3 px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 shrink-0 ${
+              feedback.type === 'ok'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            <span>{feedback.msg}</span>
+            <button type="button" onClick={() => setFeedback(null)} className="opacity-70 hover:opacity-100">
+              <X size={14} />
+            </button>
+          </div>
+        )}
 
         {/* BARRA DE FILTROS */}
         <div className="px-6 py-3.5 bg-white border-b border-slate-100 flex flex-wrap items-center gap-2.5 shrink-0">
@@ -312,8 +369,8 @@ export default function UnscheduledStaffReport({
             className="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold text-slate-700 bg-white focus:outline-none focus:border-blue-500"
           >
             <option value="ACTIVE">Apenas Ativos ({activeRowsCount})</option>
-            <option value="ALL">Todos ({data.totalUnscheduled})</option>
-            <option value="BAIXADO">Com Baixa ({data.totalUnscheduled - activeRowsCount})</option>
+            <option value="ALL">Todos ({remainingRows.length})</option>
+            <option value="BAIXADO">Com Baixa ({remainingRows.length - activeRowsCount})</option>
           </select>
 
           <select
@@ -429,6 +486,20 @@ export default function UnscheduledStaffReport({
                         <span>Abrir Cadastro</span>
                         <ExternalLink size={13} />
                       </a>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteNurse(row)}
+                        disabled={deletingId === row.id}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200 hover:border-red-600 text-xs font-black transition-all shadow-sm disabled:opacity-50"
+                        title="Excluir permanentemente do banco de dados"
+                      >
+                        {deletingId === row.id ? (
+                          <span className="animate-spin h-3.5 w-3.5 border-2 border-current border-t-transparent rounded-full" />
+                        ) : (
+                          <Trash2 size={13} />
+                        )}
+                        <span>{deletingId === row.id ? 'Excluindo...' : 'Excluir'}</span>
+                      </button>
                     </div>
                   </div>
                 )
@@ -440,7 +511,7 @@ export default function UnscheduledStaffReport({
         {/* RODAPÉ */}
         <div className="px-6 py-3.5 bg-white border-t border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
           <p className="text-xs font-semibold text-slate-500">
-            Exibindo <strong className="text-slate-800">{filteredRows.length}</strong> de {data.totalUnscheduled} profissionais não escalados em {monthName}/{year}.
+            Exibindo <strong className="text-slate-800">{filteredRows.length}</strong> de {remainingRows.length} profissionais não escalados em {monthName}/{year}.
           </p>
           <div className="hidden sm:flex items-center gap-4 opacity-80">
             <Image src={logoHma} alt="HMA" width={90} height={29} className="h-6 w-auto object-contain" />

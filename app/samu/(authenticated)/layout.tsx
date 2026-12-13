@@ -1,7 +1,8 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import Sidebar from '@/components/Sidebar'
-import { getEditableUnits, logoutSamu } from '@/app/actions'
+import DeactivatedAccountModal from '@/components/DeactivatedAccountModal'
+import { getEditableUnits, logoutSamu, checkCurrentUserDeactivated } from '@/app/actions'
 
 export default async function SamuAuthenticatedLayout({
   children,
@@ -15,7 +16,23 @@ export default async function SamuAuthenticatedLayout({
   }
 
   const user = JSON.parse(sessionCookie.value)
-  const editableUnits = await getEditableUnits()
+
+  const [isDeactivated, editableUnits] = await Promise.all([
+    checkCurrentUserDeactivated('samu'),
+    getEditableUnits(),
+  ])
+
+  if (isDeactivated) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <DeactivatedAccountModal
+          message="Seu cadastro foi desativado no sistema e seu acesso foi encerrado. Em caso de dúvidas, procure a Coordenação de RH ou a Coordenação Geral."
+          loginPath="/samu"
+          logoutAction={logoutSamu}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col md:flex-row min-h-screen bg-white">

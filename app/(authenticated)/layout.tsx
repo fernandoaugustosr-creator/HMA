@@ -8,9 +8,10 @@ import { redirect } from 'next/navigation'
 import {
   getEditableUnits,
   logout,
-  evaluateReportsPermissionsForCurrentUser,
+  checkCurrentUserDeactivated,
   evaluateSidebarPermissionsForCurrentUser,
 } from '@/app/actions'
+import DeactivatedAccountModal from '@/components/DeactivatedAccountModal'
 import { SESSION_IDLE_TIMEOUT_SECONDS } from '@/lib/constants'
 import { SIDEBAR_MENU_ITEMS } from '@/lib/sidebar-menu-items'
 import type { SidebarMenuItemId } from '@/lib/sidebar-menu-items'
@@ -32,7 +33,29 @@ export default async function AuthenticatedLayout({
   }
 
   const user = JSON.parse(sessionCookie.value)
-  const editableUnits = await getEditableUnits()
+
+  // Executa verificacao de bloqueio, unidades editaveis e permissoes em PARALELO
+  const [isDeactivated, editableUnits, sidebarEvalResult] = await Promise.all([
+    checkCurrentUserDeactivated('hma'),
+    getEditableUnits(),
+    evaluateSidebarPermissionsForCurrentUser().catch((e: any) => {
+      console.warn('Erro ao avaliar permissões do sidebar, fallback hard-coded:', e?.message || String(e))
+      return null
+    }),
+  ])
+
+  // Bloqueia imediatamente se o cadastro foi desativado (exibe mensagem e volta ao login ao clicar OK)
+  if (isDeactivated) {
+    return (
+      <div className="min-h-screen bg-slate-100">
+        <DeactivatedAccountModal
+          message="Seu cadastro foi desativado no sistema e seu acesso foi encerrado. Em caso de dúvidas, procure a Coordenação de RH ou a Coordenação Geral."
+          loginPath="/"
+          logoutAction={logout}
+        />
+      </div>
+    )
+  }
 
   const role = (user?.role || '').toUpperCase()
   const cpf = String(user?.cpf || '').replace(/\D/g, '')
@@ -50,24 +73,23 @@ export default async function AuthenticatedLayout({
   let menuPerms: Record<SidebarMenuItemId, boolean>
   let sidebarReports: { management: boolean; scheduled: boolean; unscheduled: boolean; canSeeMenu: boolean }
 
-  try {
-    const sidebarEval = await evaluateSidebarPermissionsForCurrentUser()
-    menuPerms = sidebarEval.items
+  if (sidebarEvalResult) {
+    menuPerms = sidebarEvalResult.items
     sidebarReports = {
-      management: sidebarEval.reports.management,
-      scheduled: sidebarEval.reports.scheduled,
-      unscheduled: sidebarEval.reports.unscheduled,
-      canSeeMenu: sidebarEval.canSeeReportsMenu,
+      management: sidebarEvalResult.reports.management,
+      scheduled: sidebarEvalResult.reports.scheduled,
+      unscheduled: sidebarEvalResult.reports.unscheduled,
+      canSeeMenu: sidebarEvalResult.canSeeReportsMenu,
     }
-  } catch (e: any) {
-    console.warn('Erro ao avaliar permissões do sidebar, fallback hard-coded:', e?.message || String(e))
+  } else {
     const isCoordenadorSetor = role === 'COORDENADOR'
     menuPerms = Object.fromEntries(
       (SIDEBAR_MENU_ITEMS as unknown as { id: SidebarMenuItemId; defaultLevel: string }[]).map(item => {
-        if (item.id === 'permissoes_menu') return [item.id, cpf === '02170025367']
+        if (item.id === 'permissoes_menu' || item.id === 'cancelar_escala_passada') return [item.id, cpf === '02170025367']
         const level = item.defaultLevel
         let visible = true
-        if (level === 'COORD_GERAL_ONLY' || level === 'SELECTED_USERS') visible = !!isAdmin
+        if (level === 'SELECTED_USERS') visible = cpf === '02170025367'
+        else if (level === 'COORD_GERAL_ONLY') visible = !!isAdmin
         else if (level === 'COORD_SETOR') visible = !!isAdmin || !!isCoordenadorSetor
         return [item.id, visible]
       })
@@ -77,18 +99,6 @@ export default async function AuthenticatedLayout({
       scheduled: !!isAdmin || !!isCoordenadorSetor,
       unscheduled: !!isAdmin || !!isCoordenadorSetor,
       canSeeMenu: !!isAdmin || !!isCoordenadorSetor,
-    }
-  }
-
-  // Fallback legado de reports perms (para manter compat com provider antigo)
-  let permEvaluation: { canSeeMenu: boolean; canRunManagement: boolean; canRunScheduled: boolean }
-  try {
-    permEvaluation = await evaluateReportsPermissionsForCurrentUser()
-  } catch (_) {
-    permEvaluation = {
-      canSeeMenu: sidebarReports.canSeeMenu,
-      canRunManagement: sidebarReports.management,
-      canRunScheduled: sidebarReports.scheduled,
     }
   }
 
@@ -108,6 +118,11 @@ export default async function AuthenticatedLayout({
               portalLabel="HMA"
               logoutAction={logout}
               canSeeReports={sidebarReports.canSeeMenu}
+              reportPerms={{
+                management: sidebarReports.management,
+                scheduled: sidebarReports.scheduled,
+                unscheduled: sidebarReports.unscheduled,
+              }}
               menuPerms={menuPerms}
             />
           </div>

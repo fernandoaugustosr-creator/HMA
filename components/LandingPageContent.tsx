@@ -6,6 +6,7 @@ import Image from 'next/image'
 import logoHma from '@/public/logo-hma.png'
 import logoPrefeitura from '@/public/logo-prefeitura.png'
 import PublicScheduleList from './PublicScheduleList'
+import DeactivatedAccountModal from './DeactivatedAccountModal'
 import { Suspense } from 'react'
 
 const initialState = {
@@ -125,7 +126,7 @@ export default function LandingPageContent() {
                 </button>
               </div>
 
-              {state?.message && (
+              {state?.message && !state?.deactivated && (
                 <div className="mt-4 bg-red-50 text-red-600 text-sm font-bold p-3 rounded-2xl text-center border border-red-100">
                   {state.message}
                 </div>
@@ -133,6 +134,13 @@ export default function LandingPageContent() {
             </form>
           </div>
         </div>
+
+        {state?.deactivated && (
+          <DeactivatedAccountModal
+            message={state.message}
+            loginPath="/"
+          />
+        )}
 
         <div className="bg-white/95 rounded-3xl shadow-[0_8px_32px_rgba(23,47,117,0.08)] border border-slate-200/80 p-6 md:p-8 print:p-0 print:shadow-none print:border-none">
           <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-[#172f75] via-[#2563eb] to-[#0284c7] mb-6 print:hidden" />

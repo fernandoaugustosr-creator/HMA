@@ -7,9 +7,9 @@ import logoHma from '@/public/logo-hma.png'
 import logoSamu from '@/public/logo_samu.png'
 import logoPrefeitura from '@/public/logo-prefeitura.png'
 import { QRCodeSVG } from 'qrcode.react'
-import { getMonthlyScheduleData, deleteNurse, reassignNurse, assignNurseToSection, assignNurseToRoster, removeNurseFromRoster, removeRosterEntry, copyMonthlyRoster, addSection, updateSection, deleteSection, saveShifts, updateRosterObservation, updateRosterSector, updateRosterCoren, uploadLogo, uploadCityLogo, getMonthlyNote, saveMonthlyNote, releaseSchedule, unreleaseSchedule, updateScheduleFooter, updateScheduleDynamicField, updateScheduleSetorVisibility, Section, Unit, resetSectionOrder, clearMonthlySchedule, clearSectionRoster, clearAllUnitRosters, updateRosterListOrders, saveUnitNumber, getAllUnitNumbers, getAllNurses, updateRosterOrder, exportMonthlySchedule, importMonthlySchedule, clearAllDatabaseShifts, getScalePermissions, getMyScalePermissionUnitIds, addScalePermission, addScalePermissions, removeScalePermission, getUnitMonthStatuses, getEditableUnits, setRosterNameStar, getScheduleSectionDisplayFields, saveScheduleSectionDisplayField } from '@/app/actions'
+import { getMonthlyScheduleData, deleteNurse, reassignNurse, assignNurseToSection, assignNurseToRoster, removeNurseFromRoster, removeRosterEntry, copyMonthlyRoster, addSection, updateSection, deleteSection, saveShifts, updateRosterObservation, updateRosterSector, updateRosterCoren, uploadLogo, uploadCityLogo, getMonthlyNote, saveMonthlyNote, releaseSchedule, unreleaseSchedule, canCurrentUserCancelPastReleasedSchedules, updateScheduleFooter, updateScheduleDynamicField, updateScheduleSetorVisibility, Section, Unit, resetSectionOrder, clearMonthlySchedule, clearSectionRoster, clearAllUnitRosters, updateRosterListOrders, saveUnitNumber, getAllUnitNumbers, getAllNurses, updateRosterOrder, exportMonthlySchedule, importMonthlySchedule, clearAllDatabaseShifts, getScalePermissions, getMyScalePermissionUnitIds, addScalePermission, addScalePermissions, removeScalePermission, getUnitMonthStatuses, getEditableUnits, setRosterNameStar, getScheduleSectionDisplayFields, saveScheduleSectionDisplayField } from '@/app/actions'
 import { addUnit, updateUnit, deleteUnit } from '@/app/unit-actions'
-import { Trash2, Plus, Pencil, Save, X, Check, Copy, ArrowDown, Printer, Eraser, UserPlus, ArrowUpCircle, ArrowDownCircle, PlusCircle, EyeOff } from 'lucide-react'
+import { Trash2, Plus, Pencil, Save, X, Check, Copy, ArrowDown, Printer, Eraser, UserPlus, ArrowUpCircle, ArrowDownCircle, PlusCircle, EyeOff, Lock } from 'lucide-react'
 import { formatRole } from '@/lib/utils'
 import NurseCreationModal from './NurseCreationModal'
 import LeaveManagerModal, { LeaveType } from './LeaveManagerModal'
@@ -91,7 +91,7 @@ const MONTHS = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
 ]
 
-const YEARS = [2024, 2025, 2026, 2027]
+const YEARS = [2024, 2025, 2026, 2027, 2028, 2029, 2030]
 
 type DynamicField = 'council' | 'coren' | 'crm' | 'phone' | 'cpf' | 'vinculo' | 'role' | 'hidden'
 
@@ -223,6 +223,7 @@ export default function Schedule({
     initialYear,
     initialUnitId,
     initialUnitName,
+    initialUnitNumbersMap,
     onLoaded,
     portalVariant = 'hma',
 }: { 
@@ -232,6 +233,7 @@ export default function Schedule({
     initialYear?: number,
     initialUnitId?: string,
     initialUnitName?: string,
+    initialUnitNumbersMap?: Record<string, string>,
     onLoaded?: () => void,
     portalVariant?: 'hma' | 'samu'
 }) {
@@ -256,14 +258,20 @@ export default function Schedule({
   const [selectedMonth, setSelectedMonth] = useState(() => {
     if (initialMonth !== undefined) return initialMonth
     const now = new Date()
-    const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1)
-    return nextMonth.getMonth()
+    if (now.getDate() > 15) {
+      const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+      return nextMonth.getMonth()
+    }
+    return now.getMonth()
   })
   const [selectedYear, setSelectedYear] = useState(() => {
     if (initialYear !== undefined) return initialYear
     const now = new Date()
-    const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1)
-    return nextMonth.getFullYear()
+    if (now.getDate() > 15) {
+      const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+      return nextMonth.getFullYear()
+    }
+    return now.getFullYear()
   })
   const [data, setData] = useState<ScheduleData>({ nurses: [], roster: [], shifts: [], timeOffs: [], absences: [], sections: [], units: [] })
   const [allNurses, setAllNurses] = useState<Nurse[]>([])
@@ -325,6 +333,40 @@ export default function Schedule({
   const [copyTargetMonth, setCopyTargetMonth] = useState(selectedMonth)
   const [copyTargetYear, setCopyTargetYear] = useState(selectedYear)
 
+  // Unrelease Password Confirmation Modal State
+  const [isUnreleaseModalOpen, setIsUnreleaseModalOpen] = useState(false)
+  const [unreleasePassword, setUnreleasePassword] = useState('')
+  const [unreleaseError, setUnreleaseError] = useState('')
+  const [unreleaseLoading, setUnreleaseLoading] = useState(false)
+  const [canCancelPastReleased, setCanCancelPastReleased] = useState(false)
+  const [serverCurrentYearMonth, setServerCurrentYearMonth] = useState<{ month: number; year: number }>(() => {
+    const now = new Date()
+    return { month: now.getMonth() + 1, year: now.getFullYear() }
+  })
+
+  useEffect(() => {
+    if (printOnly) return
+    let active = true
+    canCurrentUserCancelPastReleasedSchedules()
+      .then((res) => {
+        if (!active || !res) return
+        setCanCancelPastReleased(!!res.allowed)
+        if (res.currentMonth && res.currentYear) {
+          setServerCurrentYearMonth({ month: res.currentMonth, year: res.currentYear })
+        }
+      })
+      .catch(() => {
+        if (active) setCanCancelPastReleased(false)
+      })
+    return () => { active = false }
+  }, [printOnly])
+
+  const isPastScheduleMonth = useMemo(() => {
+    const m = Number(selectedMonth) + 1
+    const y = Number(selectedYear)
+    return y < serverCurrentYearMonth.year || (y === serverCurrentYearMonth.year && m < serverCurrentYearMonth.month)
+  }, [selectedMonth, selectedYear, serverCurrentYearMonth])
+
   // Dynamic Column Field State
   const [dynamicField, setDynamicField] = useState<DynamicField>('council')
   const [displayDynamicFieldBySection, setDisplayDynamicFieldBySection] = useState<Record<string, DynamicField>>({})
@@ -354,8 +396,8 @@ export default function Schedule({
   const [headerPage, setHeaderPage] = useState('1')
   const [isEditingHeader, setIsEditingHeader] = useState(false)
   const [unitNumber, setUnitNumber] = useState<string>('')
-  const [unitNumbersMap, setUnitNumbersMap] = useState<Record<string, string>>({})
-  const [hasLoadedUnitNumbers, setHasLoadedUnitNumbers] = useState(false)
+  const [unitNumbersMap, setUnitNumbersMap] = useState<Record<string, string>>(initialUnitNumbersMap || {})
+  const [hasLoadedUnitNumbers, setHasLoadedUnitNumbers] = useState(!!initialUnitNumbersMap)
   const [unitMonthStatuses, setUnitMonthStatuses] = useState<Record<string, { launched: boolean, released: boolean }>>({})
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<'ALL' | 'ENFERMEIRO' | 'TECNICO' | 'MEDICO' | 'MOTORISTA' | 'RECEPCAO' | 'AGENTE_DE_PORTARIA' | 'ASSISTENTE_SOCIAL'>('ALL')
   
@@ -370,28 +412,12 @@ export default function Schedule({
 
   useEffect(() => {
     setHasHydrated(true)
-    if (typeof window === 'undefined') return
-
-    if (initialMonth === undefined) {
-      const storedMonth = localStorage.getItem('enf_hma_last_month')
-      if (storedMonth !== null && storedMonth !== '') {
-        const parsed = parseInt(storedMonth, 10)
-        if (!isNaN(parsed) && parsed >= 0 && parsed <= 11) {
-          setSelectedMonth(parsed)
-        }
-      }
+    if (initialMonth !== undefined) {
+      setSelectedMonth(initialMonth)
     }
-
-    if (initialYear === undefined) {
-      const storedYear = localStorage.getItem('enf_hma_last_year')
-      if (storedYear !== null && storedYear !== '') {
-        const parsed = parseInt(storedYear, 10)
-        if (!isNaN(parsed)) {
-          setSelectedYear(parsed)
-        }
-      }
+    if (initialYear !== undefined) {
+      setSelectedYear(initialYear)
     }
-
   }, [initialMonth, initialYear, initialUnitId])
 
   const selectedPermissionNurse = useMemo(() => {
@@ -416,6 +442,53 @@ export default function Schedule({
       .sort((a, b) => a.title.localeCompare(b.title)),
     [selectedPermissionUnitIds, data.units]
   )
+
+  const groupedActivePermissions = useMemo(() => {
+    const map = new Map<string, {
+      key: string
+      primaryNurseId: string
+      name: string
+      vinculo: string
+      items: { permId: string; unitId: string; unitTitle: string }[]
+    }>()
+
+    for (const p of permissions) {
+      const nurseFallback = allNurses.find(n => String(n.id) === String(p.nurse_id)) || data.nurses.find(n => String(n.id) === String(p.nurse_id))
+      const rawName = String(p.nurses?.name || nurseFallback?.name || 'Servidor').trim()
+      const normKey = rawName
+        .toUpperCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ') || String(p.nurse_id)
+      const vinculo = String(p.nurses?.vinculo || nurseFallback?.vinculo || '').trim()
+      const unitTitle = String(p.units?.title || data.units.find(u => String(u.id) === String(p.unit_id))?.title || 'Setor').trim()
+
+      let group = map.get(normKey)
+      if (!group) {
+        group = {
+          key: normKey,
+          primaryNurseId: String(p.nurse_id),
+          name: rawName,
+          vinculo,
+          items: [],
+        }
+        map.set(normKey, group)
+      }
+      if (!group.vinculo && vinculo) group.vinculo = vinculo
+      group.items.push({
+        permId: String(p.id),
+        unitId: String(p.unit_id),
+        unitTitle,
+      })
+    }
+
+    return Array.from(map.values())
+      .map(g => ({
+        ...g,
+        items: g.items.sort((a, b) => a.unitTitle.localeCompare(b.unitTitle, 'pt-BR')),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  }, [permissions, allNurses, data.nurses, data.units])
 
   useEffect(() => {
     if (!permissionNurseId) {
@@ -500,6 +573,7 @@ export default function Schedule({
   }
 
   const handleDisplayDynamicFieldChange = async (sectionId: string, field: DynamicField) => {
+    if (isScheduleReleased) return
     const normalizedField: DynamicField = field === 'hidden' ? 'hidden' : 'council'
     setDisplayDynamicFieldBySection(prev => ({ ...prev, [sectionId]: normalizedField }))
     if (typeof window !== 'undefined') {
@@ -746,12 +820,14 @@ export default function Schedule({
   }, [fetchData, selectedUnitId])
 
   useEffect(() => {
+    if (printOnly) return
     getMyScalePermissionUnitIds()
       .then(setMyScalePermissionUnitIds)
       .catch(() => setMyScalePermissionUnitIds([]))
-  }, [])
+  }, [printOnly])
 
   useEffect(() => {
+    if (printOnly) return
     let cancelled = false
     getEditableUnits()
       .then((units: any[]) => {
@@ -760,7 +836,7 @@ export default function Schedule({
         setData(prev => ({ ...prev, units: mapped }))
         if (selectedUnitId && mapped.length > 0) {
           const stillAllowed = mapped.some((u: any) => String(u.id) === String(selectedUnitId))
-          if (!stillAllowed && !printOnly) setSelectedUnitId('')
+          if (!stillAllowed) setSelectedUnitId('')
         }
       })
       .catch(() => {
@@ -770,11 +846,11 @@ export default function Schedule({
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [printOnly])
 
-  // Fetch permissions if admin
+  // Fetch permissions lazily only when opening the permissions manager modal
   useEffect(() => {
-    if (isAdmin) {
+    if (isAdmin && !printOnly && isPermissionManagerOpen) {
       getScalePermissions().then(setPermissions).catch(err => {
           if (err.message === 'DATABASE_V17_REQUIRED') {
               setSqlModalType('V17')
@@ -782,7 +858,7 @@ export default function Schedule({
           }
       })
     }
-  }, [isAdmin])
+  }, [isAdmin, printOnly, isPermissionManagerOpen])
 
   // Não auto-selecionar: só carrega quando o usuário escolher
   useEffect(() => {
@@ -880,20 +956,25 @@ export default function Schedule({
   }, [selectedUnitId, unitNumbersMap])
   
   useEffect(() => {
+    if (initialUnitNumbersMap) {
+      setUnitNumbersMap(initialUnitNumbersMap)
+      setHasLoadedUnitNumbers(true)
+      return
+    }
     async function loadAllNumbers() {
       const map = await getAllUnitNumbers()
       setUnitNumbersMap(map || {})
       setHasLoadedUnitNumbers(true)
     }
     loadAllNumbers()
-  }, [])
+  }, [initialUnitNumbersMap])
 
   useEffect(() => {
-    if (!isAdmin) return
+    if (!isAdmin || printOnly) return
     getUnitMonthStatuses(selectedMonth + 1, selectedYear)
       .then((m: any) => setUnitMonthStatuses(m || {}))
       .catch(() => setUnitMonthStatuses({}))
-  }, [selectedMonth, selectedYear, isAdmin])
+  }, [selectedMonth, selectedYear, isAdmin, printOnly])
   
   const handleSaveHeader = () => {
     if (isScheduleReleased) return
@@ -1102,7 +1183,7 @@ export default function Schedule({
 
   const handleRelease = async () => {
     if (!selectedUnitId) return alert('Selecione um setor para liberar')
-    if (!confirm('Tem certeza que deseja liberar esta escala? Ela ficará disponível para download.')) return
+    if (!confirm('Tem certeza que deseja liberar esta escala? Ela ficará disponível para download e o PDF será congelado contra alterações futuras de cadastro.')) return
     
     setLoading(true)
     const __m = Number(selectedMonth)
@@ -1113,7 +1194,7 @@ export default function Schedule({
       selectedUnitId
     )
     if (res.success) {
-        alert('Escala liberada com sucesso!')
+        alert('Escala liberada e protegida com sucesso! Alterações futuras no cadastro não afetarão este PDF.')
         clearCache()
         fetchData(true)
     } else {
@@ -1122,26 +1203,46 @@ export default function Schedule({
     setLoading(false)
   }
 
-  const handleUnrelease = async () => {
+  const handleUnrelease = () => {
     if (!selectedUnitId) return alert('Selecione um setor para cancelar liberação')
-    if (!confirm('Tem certeza que deseja CANCELAR a liberação desta escala? Ela deixará de aparecer na área pública.')) return
-    
-    setLoading(true)
-    const __m = Number(selectedMonth)
-    const __y = Number(selectedYear)
-    const res = await unreleaseSchedule(
-      Number.isInteger(__m) ? __m + 1 : new Date().getMonth() + 1,
-      Number.isInteger(__y) && __y >= 2000 && __y <= 2100 ? __y : new Date().getFullYear(),
-      selectedUnitId
-    )
-    if (res.success) {
-        alert('Liberação cancelada com sucesso!')
-        clearCache()
-        fetchData(true)
-    } else {
-        alert(res.message)
+    setUnreleasePassword('')
+    setUnreleaseError('')
+    setIsUnreleaseModalOpen(true)
+  }
+
+  const handleConfirmUnrelease = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedUnitId) return
+    if (!unreleasePassword) {
+      setUnreleaseError('Informe sua senha para cancelar a liberação.')
+      return
     }
-    setLoading(false)
+
+    setUnreleaseLoading(true)
+    setUnreleaseError('')
+    try {
+      const __m = Number(selectedMonth)
+      const __y = Number(selectedYear)
+      const res = await unreleaseSchedule(
+        Number.isInteger(__m) ? __m + 1 : new Date().getMonth() + 1,
+        Number.isInteger(__y) && __y >= 2000 && __y <= 2100 ? __y : new Date().getFullYear(),
+        selectedUnitId,
+        unreleasePassword
+      )
+      if (res.success) {
+        setIsUnreleaseModalOpen(false)
+        setUnreleasePassword('')
+        clearCache()
+        await fetchData(true)
+        alert('Liberação cancelada com sucesso! A escala foi desbloqueada para edição e receberá atualizações normalmente.')
+      } else {
+        setUnreleaseError(res.message || 'Senha incorreta. Tente novamente.')
+      }
+    } catch (err: any) {
+      setUnreleaseError(err?.message || 'Erro ao cancelar liberação da escala.')
+    } finally {
+      setUnreleaseLoading(false)
+    }
   }
 
   const handleExportBackup = async () => {
@@ -3351,16 +3452,32 @@ export default function Schedule({
                     </button>
                 )}
                 {isScheduleReleased ? (
-                    <button 
+                    isPastScheduleMonth && !canCancelPastReleased ? (
+                      <button
+                        type="button"
                         onClick={handleUnrelease}
-                        className="group flex items-center justify-center gap-2 text-green-600 font-bold h-[38px] px-4 bg-green-50 border border-green-200 rounded min-w-[180px] whitespace-nowrap hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
-                        title="Clique para cancelar a liberação"
-                    >
-                        <Check size={18} className="group-hover:hidden" />
-                        <X size={18} className="hidden group-hover:block" />
-                        <span className="group-hover:hidden">Escala Liberada</span>
-                        <span className="hidden group-hover:inline">Cancelar Liberação</span>
-                    </button>
+                        className="flex items-center justify-center gap-2 text-slate-600 font-bold h-[38px] px-4 bg-slate-100 border border-slate-300 rounded min-w-[210px] whitespace-nowrap hover:bg-slate-200 transition-colors"
+                        title={`Somente pode cancelar escalas de ${MONTHS[serverCurrentYearMonth.month - 1]}/${serverCurrentYearMonth.year} em diante. Anterior ao mês de ${MONTHS[serverCurrentYearMonth.month - 1]} somente profissionais do RH. Favor solicitar.`}
+                      >
+                        <Lock size={16} className="text-slate-500 shrink-0" />
+                        <span>Bloqueada (Mês Anterior)</span>
+                      </button>
+                    ) : (
+                      <button 
+                          onClick={handleUnrelease}
+                          className="group flex items-center justify-center gap-2 text-green-700 font-bold h-[38px] px-4 bg-green-50 border border-green-200 rounded min-w-[195px] whitespace-nowrap hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
+                          title={
+                            isPastScheduleMonth
+                              ? 'Escala de mês anterior liberada e congelada. Você possui autorização especial para cancelar (exige sua senha).'
+                              : 'Escala liberada e PDF congelado contra alterações futuras de cadastro. Clique para cancelar a liberação (exige senha).'
+                          }
+                      >
+                          <Lock size={16} className="group-hover:hidden" />
+                          <X size={18} className="hidden group-hover:block" />
+                          <span className="group-hover:hidden">Escala Liberada</span>
+                          <span className="hidden group-hover:inline">Cancelar Liberação</span>
+                      </button>
+                    )
                 ) : (
                     <button 
                         onClick={handleRelease}
@@ -4812,42 +4929,74 @@ CREATE POLICY "Admins can manage scale permissions" ON scale_permissions
                     </div>
                 </div>
 
-                <div className="p-6 overflow-y-auto max-h-[40vh]">
-                    <h4 className="text-xs font-bold text-gray-500 uppercase mb-4 tracking-widest">Permissões Ativas</h4>
-                    <div className="space-y-2">
-                        {permissions.length === 0 ? (
+                <div className="p-6 overflow-y-auto max-h-[42vh]">
+                    <div className="flex items-center justify-between mb-4">
+                        <h4 className="text-xs font-bold text-gray-500 uppercase tracking-widest">
+                            Permissões Ativas ({groupedActivePermissions.length} {groupedActivePermissions.length === 1 ? 'servidor' : 'servidores'})
+                        </h4>
+                    </div>
+                    <div className="space-y-3">
+                        {groupedActivePermissions.length === 0 ? (
                             <p className="text-sm text-gray-400 italic text-center py-4">Nenhuma permissão específica cadastrada.</p>
                         ) : (
-                            permissions.map(p => (
-                                <div key={p.id} className="flex items-center justify-between p-3 bg-white border border-gray-100 rounded-xl shadow-sm hover:shadow-md transition-shadow">
-                                    <div className="flex flex-col">
-                                        <span className="font-bold text-gray-800 text-sm uppercase">
-                                            {p.nurses?.name || data.nurses.find(n => n.id === p.nurse_id)?.name || 'Servidor'}
-                                        </span>
-                                        {(p.nurses?.vinculo || data.nurses.find(n => n.id === p.nurse_id)?.vinculo) && (
-                                          <span className="text-[11px] text-gray-500 font-medium">
-                                            Perfil: {p.nurses?.vinculo || data.nurses.find(n => n.id === p.nurse_id)?.vinculo}
-                                          </span>
-                                        )}
-                                        <span className="text-xs text-indigo-600 font-medium">
-                                            Acesso ao Setor: {p.units?.title || data.units.find(u => u.id === p.unit_id)?.title || 'Setor'}
-                                        </span>
+                            groupedActivePermissions.map(group => (
+                                <div key={group.key} className="p-3.5 bg-white border border-slate-200 rounded-xl shadow-sm hover:border-blue-300 hover:shadow-md transition-all">
+                                    <div className="flex items-start justify-between gap-2 mb-2.5">
+                                        <div className="min-w-0">
+                                            <button
+                                                type="button"
+                                                onClick={() => setPermissionNurseId(group.primaryNurseId)}
+                                                className="font-bold text-slate-800 text-sm uppercase text-left hover:text-blue-700 transition-colors"
+                                                title="Clique para selecionar este servidor e gerenciar suas escalas"
+                                            >
+                                                {group.name}
+                                            </button>
+                                            {group.vinculo && (
+                                              <p className="text-[11px] text-slate-500 font-medium">
+                                                Perfil: {group.vinculo}
+                                              </p>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                                {group.items.length} {group.items.length === 1 ? 'escala' : 'escalas'}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setPermissionNurseId(group.primaryNurseId)}
+                                                className="px-2 py-0.5 rounded-lg text-[11px] font-bold text-slate-600 hover:text-blue-700 hover:bg-blue-50 border border-slate-200 transition-colors"
+                                                title="Gerenciar escalas deste servidor"
+                                            >
+                                                Editar
+                                            </button>
+                                        </div>
                                     </div>
-                                    <button 
-                                        onClick={async () => {
-                                            if (confirm('Remover esta permissão de edição?')) {
-                                                const res = await removeScalePermission(p.id)
-                                                if (res.success) {
-                                                    const pList = await getScalePermissions()
-                                                    setPermissions(pList)
-                                                } else alert(res.message)
-                                            }
-                                        }}
-                                        className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                                        title="Remover permissão"
-                                    >
-                                        <Trash2 size={18} />
-                                    </button>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {group.items.map(item => (
+                                            <span
+                                                key={item.permId}
+                                                className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg bg-indigo-50/80 border border-indigo-200/80 text-xs font-semibold text-indigo-800"
+                                            >
+                                                <span>{item.unitTitle}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={async () => {
+                                                        if (confirm(`Remover acesso de ${group.name} ao setor ${item.unitTitle}?`)) {
+                                                            const res = await removeScalePermission(item.permId)
+                                                            if (res.success) {
+                                                                const pList = await getScalePermissions()
+                                                                setPermissions(pList)
+                                                            } else alert(res.message)
+                                                        }
+                                                    }}
+                                                    className="p-0.5 rounded-md text-indigo-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                                    title={`Remover acesso a ${item.unitTitle}`}
+                                                >
+                                                    <X size={13} />
+                                                </button>
+                                            </span>
+                                        ))}
+                                    </div>
                                 </div>
                             ))
                         )}
@@ -4863,6 +5012,131 @@ CREATE POLICY "Admins can manage scale permissions" ON scale_permissions
                     </button>
                 </div>
             </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmação por Senha para Cancelar Liberação */}
+      {isUnreleaseModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[9998] p-4 no-print print:hidden">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
+            <div className="bg-gradient-to-r from-[#172f75] via-[#1d4ed8] to-[#0284c7] px-6 py-5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                  <Lock size={20} className="text-white" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold leading-tight">Cancelar Liberação da Escala</h3>
+                  <p className="text-xs text-blue-100 mt-0.5">Confirmação de segurança obrigatória</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!unreleaseLoading) {
+                    setIsUnreleaseModalOpen(false)
+                    setUnreleasePassword('')
+                    setUnreleaseError('')
+                  }
+                }}
+                className="p-1.5 rounded-lg text-blue-100 hover:text-white hover:bg-white/15 transition-colors"
+                title="Fechar"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {isPastScheduleMonth && !canCancelPastReleased ? (
+              <div className="p-6 space-y-4">
+                <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3.5 text-sm text-red-900 leading-relaxed">
+                  <strong>Cancelamento bloqueado ({MONTHS[selectedMonth]}/{selectedYear}):</strong>{' '}
+                  somente pode cancelar escalas de <strong>{MONTHS[serverCurrentYearMonth.month - 1]}/{serverCurrentYearMonth.year}</strong> em diante.{' '}
+                  Anterior ao mês de <strong>{MONTHS[serverCurrentYearMonth.month - 1]}</strong> somente profissionais do <strong>RH</strong>.{' '}
+                  <strong>Favor solicitar ao RH.</strong>
+                </div>
+
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900 leading-relaxed">
+                  Esta escala permanece <strong>liberada e congelada</strong> para proteger o PDF contra alterações futuras de cadastro.
+                </div>
+
+                <div className="flex items-center justify-end pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsUnreleaseModalOpen(false)
+                      setUnreleasePassword('')
+                      setUnreleaseError('')
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-[#1d4ed8] text-white text-xs font-bold uppercase tracking-wide hover:bg-[#172f75] transition-colors shadow-sm"
+                  >
+                    Entendi
+                  </button>
+                </div>
+              </div>
+            ) : (
+            <form onSubmit={handleConfirmUnrelease} className="p-6 space-y-4">
+              {isPastScheduleMonth && (
+                <div className="rounded-xl bg-blue-50 border border-blue-200 px-4 py-3 text-xs text-blue-900 leading-relaxed">
+                  <strong>Atenção ({MONTHS[selectedMonth]}/{selectedYear}):</strong> somente pode cancelar escalas de{' '}
+                  <strong>{MONTHS[serverCurrentYearMonth.month - 1]}/{serverCurrentYearMonth.year}</strong> em diante.{' '}
+                  Anterior ao mês de <strong>{MONTHS[serverCurrentYearMonth.month - 1]}</strong> somente profissionais do <strong>RH</strong> (favor solicitar).
+                  Você possui autorização especial para desbloquear mediante confirmação da sua senha.
+                </div>
+              )}
+
+              <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900 leading-relaxed">
+                Esta escala está <strong>liberada e congelada</strong> para proteger o PDF contra alterações futuras de cadastro.
+                Ao cancelar a liberação, ela deixará a área pública e voltará a refletir edições de cadastro.
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wide text-slate-700 mb-1.5">
+                  Digite a senha da sua conta logada
+                </label>
+                <input
+                  type="password"
+                  value={unreleasePassword}
+                  onChange={(e) => {
+                    setUnreleasePassword(e.target.value)
+                    if (unreleaseError) setUnreleaseError('')
+                  }}
+                  placeholder="Sua senha de acesso"
+                  autoFocus
+                  autoComplete="current-password"
+                  disabled={unreleaseLoading}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 bg-white"
+                />
+              </div>
+
+              {unreleaseError && (
+                <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+                  {unreleaseError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={unreleaseLoading}
+                  onClick={() => {
+                    setIsUnreleaseModalOpen(false)
+                    setUnreleasePassword('')
+                    setUnreleaseError('')
+                  }}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold uppercase tracking-wide hover:bg-slate-50 transition-colors disabled:opacity-50"
+                >
+                  Voltar
+                </button>
+                <button
+                  type="submit"
+                  disabled={unreleaseLoading || !unreleasePassword}
+                  className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold uppercase tracking-wide hover:bg-red-700 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {unreleaseLoading ? 'Validando...' : 'Confirmar e Cancelar Liberação'}
+                </button>
+              </div>
+            </form>
+            )}
+          </div>
         </div>
       )}
 

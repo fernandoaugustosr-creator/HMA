@@ -1,10 +1,85 @@
-import { getNurses, getDeclarations, evaluateSidebarPermissionsForCurrentUser } from '@/app/actions'
+import { getNurses, getDeclarations, getSystemRoles, evaluateSidebarPermissionsForCurrentUser } from '@/app/actions'
 import { getCurrentPortalConfig, getCurrentSessionUser } from '@/lib/portal-session'
 import { redirect } from 'next/navigation'
 import PageBanner from '@/components/PageBanner'
 import DeclaracoesClient from './DeclaracoesClient'
 
 export const dynamic = 'force-dynamic'
+
+const FULL_ROLE_MAP: Record<string, string> = {
+  TECNICO: 'Técnico de Enfermagem',
+  TECNICO_ENFERMAGEM: 'Técnico de Enfermagem',
+  TECNICO_DE_ENFERMAGEM: 'Técnico de Enfermagem',
+  TEC_ENFERMAGEM: 'Técnico de Enfermagem',
+  AUXILIAR: 'Auxiliar de Enfermagem',
+  AUXILIAR_ENFERMAGEM: 'Auxiliar de Enfermagem',
+  AUXILIAR_DE_ENFERMAGEM: 'Auxiliar de Enfermagem',
+  ENFERMEIRO: 'Enfermeiro',
+  MEDICO: 'Médico',
+  COORDENADOR: 'Coordenador',
+  COORDENACAO_GERAL: 'Coordenação Geral',
+  ADMIN: 'Administrador',
+  MOTORISTA: 'Motorista',
+  RECEPCAO: 'Recepção',
+  RECEPCIONISTA: 'Recepcionista',
+  AGENTE_DE_PORTARIA: 'Agente de Portaria',
+  AGENTE_PORTARIA: 'Agente de Portaria',
+  ASSISTENTE_SOCIAL: 'Assistente Social',
+  FARMACEUTICO: 'Farmacêutico',
+  FISIOTERAPEUTA: 'Fisioterapeuta',
+  NUTRICIONISTA: 'Nutricionista',
+  PSICOLOGO: 'Psicólogo',
+  BIOMEDICO: 'Biomédico',
+  TEC_LABORATORIO: 'Técnico de Laboratório',
+  TECNICO_LABORATORIO: 'Técnico de Laboratório',
+  TECNICO_DE_LABORATORIO: 'Técnico de Laboratório',
+  TEC_RADIOLOGIA: 'Técnico de Radiologia',
+  TECNICO_RADIOLOGIA: 'Técnico de Radiologia',
+  TECNICO_DE_RADIOLOGIA: 'Técnico de Radiologia',
+  AGENTE_ADMINISTRATIVO: 'Agente Administrativo',
+  AUXILIAR_ADMINISTRATIVO: 'Auxiliar Administrativo',
+  SERVICOS_GERAIS: 'Auxiliar de Serviços Gerais',
+  AUXILIAR_DE_SERVICOS_GERAIS: 'Auxiliar de Serviços Gerais',
+  ASG: 'Auxiliar de Serviços Gerais',
+}
+
+function formatFullDeclarationRole(rawRole: string, systemRolesMap: Record<string, string>): string {
+  const trimmed = String(rawRole || '').trim()
+  if (!trimmed) return 'Servidor(a)'
+
+  const normKey = trimmed
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\s-]+/g, '_')
+    .replace(/_+/g, '_')
+
+  if (FULL_ROLE_MAP[normKey]) return FULL_ROLE_MAP[normKey]
+
+  const fromSystem = systemRolesMap[trimmed] || systemRolesMap[trimmed.toUpperCase()] || systemRolesMap[normKey]
+  const baseLabel = (fromSystem || trimmed)
+    .replace(/[_-]+/g, ' ')
+    .replace(/\bT[eé]c\.?\s+de\s+Enfermagem\b/gi, 'Técnico de Enfermagem')
+    .replace(/\bT[eé]c\.?\s+/gi, 'Técnico ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  if (!baseLabel) return 'Servidor(a)'
+
+  // Se vier tudo em MAIÚSCULAS do cadastro (ex: "AUXILIAR DE FARMACIA"), formata em Título elegante
+  const isAllUpper = baseLabel === baseLabel.toUpperCase() && baseLabel !== baseLabel.toLowerCase()
+  if (!isAllUpper) return baseLabel
+
+  const lowercaseWords = new Set(['de', 'da', 'do', 'dos', 'das', 'e', 'em', 'para', 'com'])
+  return baseLabel
+    .toLowerCase()
+    .split(' ')
+    .map((word, idx) => {
+      if (idx > 0 && lowercaseWords.has(word)) return word
+      return word.charAt(0).toUpperCase() + word.slice(1)
+    })
+    .join(' ')
+}
 
 export default async function DeclaracoesPage() {
   const portalConfig = getCurrentPortalConfig()
@@ -31,10 +106,19 @@ export default async function DeclaracoesPage() {
     redirect(portalConfig.dashboardPath)
   }
 
-  const [nurses, declarations] = await Promise.all([
+  const [nurses, declarations, systemRoles] = await Promise.all([
     getNurses(),
     getDeclarations(),
+    getSystemRoles().catch(() => []),
   ])
+
+  const systemRolesMap: Record<string, string> = {}
+  for (const r of systemRoles || []) {
+    if (r?.id && r?.label) {
+      systemRolesMap[String(r.id)] = String(r.label)
+      systemRolesMap[String(r.id).toUpperCase()] = String(r.label)
+    }
+  }
 
   const lightNurses = (nurses || []).map((n: any) => {
     const vinculosArr = Array.isArray(n?.vinculos) ? n.vinculos : []
@@ -50,7 +134,7 @@ export default async function DeclaracoesPage() {
       id: String(n?.id || ''),
       name: String(n?.name || '').trim(),
       cpf: String(n?.cpf || '').trim(),
-      role: String(n?.role || '').trim(),
+      role: formatFullDeclarationRole(String(n?.role || '').trim(), systemRolesMap),
       vinculo: vinculoStr,
       admissionDate: admDate,
       coren: String(n?.coren || '').trim(),

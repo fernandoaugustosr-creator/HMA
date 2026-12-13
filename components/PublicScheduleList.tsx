@@ -22,11 +22,13 @@ const BatchScheduleItem = React.memo(function BatchScheduleItem({
   portalVariant,
   isLast,
   onItemLoaded,
+  unitNumbersMap,
 }: {
   release: any
   portalVariant: 'hma' | 'samu'
   isLast: boolean
   onItemLoaded: (id: string) => void
+  unitNumbersMap?: Record<string, string>
 }) {
   const handleLoaded = useCallback(() => {
     onItemLoaded(String(release.id))
@@ -41,6 +43,7 @@ const BatchScheduleItem = React.memo(function BatchScheduleItem({
         initialYear={release.year}
         initialUnitId={release.unit_id}
         initialUnitName={release.unit_name}
+        initialUnitNumbersMap={unitNumbersMap}
         onLoaded={handleLoaded}
         portalVariant={portalVariant}
       />
@@ -691,6 +694,7 @@ export default function PublicScheduleList({
             portalVariant={portalVariant}
             isLast={idx === printQueue.length - 1}
             onItemLoaded={handleBatchItemLoaded}
+            unitNumbersMap={unitNumbersMap}
           />
         ))}
       </div>

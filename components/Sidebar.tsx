@@ -20,6 +20,7 @@ export default function Sidebar({
   showPortalBadge = true,
   logoutAction,
   canSeeReports = true,
+  reportPerms,
   menuPerms,
 }: {
   user: any
@@ -29,6 +30,7 @@ export default function Sidebar({
   showPortalBadge?: boolean
   logoutAction: (formData: FormData) => void | Promise<void>
   canSeeReports?: boolean
+  reportPerms?: { management: boolean; scheduled: boolean; unscheduled: boolean }
   menuPerms?: Record<SidebarMenuItemId, boolean>
 }) {
   const pathname = usePathname()
@@ -156,7 +158,7 @@ export default function Sidebar({
       items.push({ name: 'Dashboard', id: 'dashboard', href: withBasePath('/dashboard'), icon: Icons.dashboard })
     }
 
-    if (hasExplicitPerms ? (canSee('escala') || editableUnits.length > 0) : (canSee('escala') && canSeeScaleMenu)) {
+    if (hasExplicitPerms ? canSee('escala') : (canSee('escala') && canSeeScaleMenu)) {
       items.push({ name: 'Escala', id: 'escala', href: escalaHref, icon: Icons.escala })
     }
 
@@ -414,36 +416,42 @@ export default function Sidebar({
                     {/* Submenu Relatórios */}
                     {isRelatorios && !isCollapsed && (
                       <div className="mt-1.5 space-y-1">
-                        <SidebarReportLink
-                          kind="management"
-                          label="Relatório Gerencial"
-                          Icon={FileBarChart}
-                          iconClass=""
-                          submenu
-                          compact
-                          containerClass="ml-10"
-                          onClick={() => setIsMobileMenuOpen(false)}
-                        />
-                        <SidebarReportLink
-                          kind="scheduled"
-                          label="Relatório de Escalados"
-                          Icon={FileSpreadsheet}
-                          iconClass=""
-                          submenu
-                          compact
-                          containerClass="ml-10"
-                          onClick={() => setIsMobileMenuOpen(false)}
-                        />
-                        <SidebarReportLink
-                          kind="unscheduled"
-                          label="Não Escalados"
-                          Icon={UserX}
-                          iconClass=""
-                          submenu
-                          compact
-                          containerClass="ml-10"
-                          onClick={() => setIsMobileMenuOpen(false)}
-                        />
+                        {(!reportPerms || reportPerms.management) && (
+                          <SidebarReportLink
+                            kind="management"
+                            label="Relatório Gerencial"
+                            Icon={FileBarChart}
+                            iconClass=""
+                            submenu
+                            compact
+                            containerClass="ml-10"
+                            onClick={() => setIsMobileMenuOpen(false)}
+                          />
+                        )}
+                        {(!reportPerms || reportPerms.scheduled) && (
+                          <SidebarReportLink
+                            kind="scheduled"
+                            label="Relatório de Escalados"
+                            Icon={FileSpreadsheet}
+                            iconClass=""
+                            submenu
+                            compact
+                            containerClass="ml-10"
+                            onClick={() => setIsMobileMenuOpen(false)}
+                          />
+                        )}
+                        {(!reportPerms || reportPerms.unscheduled) && (
+                          <SidebarReportLink
+                            kind="unscheduled"
+                            label="Não Escalados"
+                            Icon={UserX}
+                            iconClass=""
+                            submenu
+                            compact
+                            containerClass="ml-10"
+                            onClick={() => setIsMobileMenuOpen(false)}
+                          />
+                        )}
                       </div>
                     )}
 
@@ -638,33 +646,39 @@ export default function Sidebar({
                 {/* Submenu Relatórios */}
                 {isRelatorios && !isCollapsed && (
                   <div className="mt-1.5 ml-7 pl-3 border-l-2 border-blue-100/90 space-y-1">
-                    <SidebarReportLink
-                      kind="management"
-                      label="Relatório Gerencial"
-                      Icon={FileBarChart}
-                      iconClass=""
-                      submenu
-                      compact
-                      containerClass=""
-                    />
-                    <SidebarReportLink
-                      kind="scheduled"
-                      label="Relatório de Escalados"
-                      Icon={FileSpreadsheet}
-                      iconClass=""
-                      submenu
-                      compact
-                      containerClass=""
-                    />
-                    <SidebarReportLink
-                      kind="unscheduled"
-                      label="Não Escalados"
-                      Icon={UserX}
-                      iconClass=""
-                      submenu
-                      compact
-                      containerClass=""
-                    />
+                    {(!reportPerms || reportPerms.management) && (
+                      <SidebarReportLink
+                        kind="management"
+                        label="Relatório Gerencial"
+                        Icon={FileBarChart}
+                        iconClass=""
+                        submenu
+                        compact
+                        containerClass=""
+                      />
+                    )}
+                    {(!reportPerms || reportPerms.scheduled) && (
+                      <SidebarReportLink
+                        kind="scheduled"
+                        label="Relatório de Escalados"
+                        Icon={FileSpreadsheet}
+                        iconClass=""
+                        submenu
+                        compact
+                        containerClass=""
+                      />
+                    )}
+                    {(!reportPerms || reportPerms.unscheduled) && (
+                      <SidebarReportLink
+                        kind="unscheduled"
+                        label="Não Escalados"
+                        Icon={UserX}
+                        iconClass=""
+                        submenu
+                        compact
+                        containerClass=""
+                      />
+                    )}
                   </div>
                 )}
 

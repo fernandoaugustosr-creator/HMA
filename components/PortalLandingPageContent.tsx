@@ -7,6 +7,7 @@ import type { StaticImageData } from 'next/image'
 import logoHma from '@/public/logo-hma.png'
 import logoPrefeitura from '@/public/logo-prefeitura.png'
 import PublicScheduleList from './PublicScheduleList'
+import DeactivatedAccountModal from './DeactivatedAccountModal'
 
 const initialState = {
   message: '',
@@ -180,7 +181,7 @@ export default function PortalLandingPageContent({
                 </button>
               </div>
 
-              {state?.message && (
+              {state?.message && !state?.deactivated && (
                 <div className="mt-4 bg-red-50 text-red-600 text-sm font-bold p-3 rounded-2xl text-center border border-red-100">
                   {state.message}
                 </div>
@@ -188,6 +189,13 @@ export default function PortalLandingPageContent({
             </form>
           </div>
         </div>
+
+        {state?.deactivated && (
+          <DeactivatedAccountModal
+            message={state.message}
+            loginPath={theme === 'red' ? '/samu' : '/'}
+          />
+        )}
 
         {showPublicSchedules && (
           <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/70 p-6 md:p-8 print:p-0 print:shadow-none print:border-none">

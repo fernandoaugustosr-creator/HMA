@@ -5,7 +5,7 @@ import {
   Shield, X, Save, Loader2, Crown, Building2, Users, UserCheck, Search, UserPlus,
   LayoutDashboard, CalendarCheck2, Users2, Repeat2, CalendarRange, ClipboardList,
   Download, ShieldCheck, History, ArrowLeftRight, FileBarChart, FileSpreadsheet,
-  Sparkles, Settings, UserX, RotateCcw, FileCheck2,
+  Sparkles, Settings, UserX, RotateCcw, FileCheck2, Lock,
 } from 'lucide-react'
 import type { SidebarMenuItemId, SidebarReportItemId, MenuAccessLevel, SidebarMenuPermissions } from '@/lib/sidebar-menu-items'
 import { SIDEBAR_MENU_ITEMS } from '@/lib/sidebar-menu-items'
@@ -99,6 +99,7 @@ const ITEM_DESCRIPTIONS: Record<string, string> = {
   downloads: 'Consulta e impressão de escalas liberadas',
   frases: 'Frases motivacionais exibidas ao entrar',
   permissoes_menu: 'Controle de visibilidade do menu lateral',
+  cancelar_escala_passada: 'Permite cancelar liberação de escalas de meses anteriores (com senha)',
   management: 'Indicadores gerenciais por setor e vínculo',
   scheduled: 'Lista detalhada de profissionais escalados',
   unscheduled: 'Profissionais sem escala e tempo de inatividade',
@@ -118,6 +119,7 @@ const ICONS_BY_ID: Record<string, any> = {
   downloads: Download,
   frases: Sparkles,
   permissoes_menu: Settings,
+  cancelar_escala_passada: Lock,
   management: FileBarChart,
   scheduled: FileSpreadsheet,
   unscheduled: UserX,
@@ -150,7 +152,9 @@ function PermissionRowCard({
   onRemoveUser,
   isReport = false,
 }: PermissionRowCardProps) {
-  const isOwnerLockedItem = id === 'permissoes_menu'
+  const isPermissoesMenuItem = id === 'permissoes_menu'
+  const isPastCancelItem = id === 'cancelar_escala_passada'
+  const isOwnerLockedItem = isPermissoesMenuItem || isPastCancelItem
   const effectiveLevel: MenuAccessLevel = isOwnerLockedItem ? 'SELECTED_USERS' : level
   const activeLevelDef = LEVELS.find(l => l.id === effectiveLevel) || LEVELS[2]
 
@@ -183,14 +187,16 @@ function PermissionRowCard({
               )}
               {isOwnerLockedItem && (
                 <span className="text-[9.5px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
-                  Acesso Exclusivo
+                  {isPastCancelItem ? 'Bloqueado p/ Todos' : 'Acesso Exclusivo'}
                 </span>
               )}
             </div>
             <p className="text-xs font-medium text-slate-500 mt-0.5 truncate">
-              {isOwnerLockedItem
-                ? 'Somente Fernando Augusto Silva Rodrigues + pessoas escolhidas abaixo'
-                : (ITEM_DESCRIPTIONS[id] || 'Permissão de acesso no menu lateral')}
+              {isPastCancelItem
+                ? 'Meses passados bloqueados — apenas Fernando + pessoas escolhidas abaixo (com senha)'
+                : isPermissoesMenuItem
+                  ? 'Somente Fernando Augusto Silva Rodrigues + pessoas escolhidas abaixo'
+                  : (ITEM_DESCRIPTIONS[id] || 'Permissão de acesso no menu lateral')}
             </p>
           </div>
         </div>
@@ -232,9 +238,11 @@ function PermissionRowCard({
         <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11.5px] font-extrabold text-emerald-900">
-              {isOwnerLockedItem
-                ? `Fernando Augusto Silva Rodrigues + ${selectedIds.length} convidado(s)`
-                : `Pessoas autorizadas (${selectedIds.length})`}
+              {isPastCancelItem
+                ? `Fernando Augusto Silva Rodrigues + ${selectedIds.length} autorizado(s)`
+                : isPermissoesMenuItem
+                  ? `Fernando Augusto Silva Rodrigues + ${selectedIds.length} convidado(s)`
+                  : `Pessoas autorizadas (${selectedIds.length})`}
             </span>
             <button
               type="button"
@@ -248,9 +256,11 @@ function PermissionRowCard({
 
           {selectedIds.length === 0 ? (
             <p className="text-[11px] font-medium text-amber-800 bg-amber-50/90 border border-amber-200/70 rounded-lg px-2.5 py-1.5">
-              {isOwnerLockedItem
-                ? 'Apenas Fernando Augusto Silva Rodrigues vê "Permissões do Menu". Clique em Selecionar pessoas para liberar para mais alguém.'
-                : 'Nenhuma pessoa selecionada — apenas Coordenação Geral verá este item.'}
+              {isPastCancelItem
+                ? 'Bloqueado para todos — apenas Fernando Augusto Silva Rodrigues pode cancelar escalas de meses anteriores. Clique em Selecionar pessoas para autorizar alguém.'
+                : isPermissoesMenuItem
+                  ? 'Apenas Fernando Augusto Silva Rodrigues vê "Permissões do Menu". Clique em Selecionar pessoas para liberar para mais alguém.'
+                  : 'Nenhuma pessoa selecionada — apenas o Acesso Master (Fernando) verá este item. Coordenadores NÃO verão.'}
             </p>
           ) : (
             <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-0.5 custom-scrollbar">
@@ -663,7 +673,7 @@ export default function SidebarPermissionModal({ open, onClose }: SidebarPermiss
                   Permissões do Menu Lateral
                 </h2>
                 <p className="text-xs sm:text-[13px] font-medium text-blue-100/90 mt-1">
-                  Defina quem visualiza cada menu e relatório. Coordenação Geral mantém acesso total.
+                  Defina quem visualiza cada menu e relatório. Em &quot;Selecionados&quot;, apenas o Acesso Master (Fernando) e as pessoas escolhidas verão o item.
                 </p>
               </div>
             </div>

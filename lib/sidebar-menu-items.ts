@@ -18,6 +18,7 @@ export const SIDEBAR_MENU_ITEMS = [
   { id: 'downloads',       label: 'Downloads',          defaultLevel: 'EVERYONE' as MenuAccessLevel },
   { id: 'frases',          label: 'Frases Motivacionais', defaultLevel: 'COORD_GERAL_ONLY' as MenuAccessLevel },
   { id: 'permissoes_menu',  label: 'Permissões do Menu',   defaultLevel: 'SELECTED_USERS' as MenuAccessLevel },
+  { id: 'cancelar_escala_passada', label: 'Cancelar Escalas Passadas', defaultLevel: 'SELECTED_USERS' as MenuAccessLevel },
 ] as const
 
 export type SidebarMenuItemId = typeof SIDEBAR_MENU_ITEMS[number]['id']

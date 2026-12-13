@@ -23,6 +23,31 @@ const readDb = (portalKey?: PortalKey) => readDbForPortal(resolvePortalKey(porta
 const writeDb = (data: any, portalKey?: PortalKey) => writeDbForPortal(data, resolvePortalKey(portalKey))
 const isLocalMode = (portalKey?: PortalKey) => isLocalModeForPortal(resolvePortalKey(portalKey))
 
+// ============================================================
+// ⚡ CACHE EM MEMÓRIA DE CURTA DURAÇÃO (POR PORTAL) PARA LEITURAS QUENTES
+//    - Invalidação imediata em toda operação de escrita correspondente
+// ============================================================
+const _serverMemCache = new Map<string, { value: any; expiresAt: number }>()
+
+function _cacheKey(name: string, portalKey?: PortalKey): string {
+  return `${resolvePortalKey(portalKey)}:${name}`
+}
+function _cacheGet<T>(name: string, portalKey?: PortalKey): T | undefined {
+  const entry = _serverMemCache.get(_cacheKey(name, portalKey))
+  if (!entry) return undefined
+  if (Date.now() > entry.expiresAt) {
+    _serverMemCache.delete(_cacheKey(name, portalKey))
+    return undefined
+  }
+  return entry.value as T
+}
+function _cacheSet(name: string, value: any, ttlMs: number, portalKey?: PortalKey): void {
+  _serverMemCache.set(_cacheKey(name, portalKey), { value, expiresAt: Date.now() + ttlMs })
+}
+function _cacheInvalidate(name: string, portalKey?: PortalKey): void {
+  _serverMemCache.delete(_cacheKey(name, portalKey))
+}
+
 // Types
 interface Section {
   id: string
@@ -341,6 +366,10 @@ export async function getBirthdaysForMonth(month: number) {
     return list.sort((a, b) => a.day - b.day || a.name.localeCompare(b.name, 'pt-BR'))
   }
 
+  const cacheName = `birthdays_${month}`
+  const cachedBirthdays = _cacheGet<{ id: string; name: string; day: number }[]>(cacheName)
+  if (cachedBirthdays) return cachedBirthdays
+
   const supabase = createClient()
   const { data, error } = await supabase
     .from('nurses')
@@ -360,7 +389,9 @@ export async function getBirthdaysForMonth(month: number) {
     })
     .filter(Boolean) as { id: string, name: string, day: number }[]
 
-  return list.sort((a, b) => a.day - b.day || a.name.localeCompare(b.name, 'pt-BR'))
+  const sorted = list.sort((a, b) => a.day - b.day || a.name.localeCompare(b.name, 'pt-BR'))
+  _cacheSet(cacheName, sorted, 120_000)
+  return sorted
 }
 
 export async function getAbsenceSettings() {
@@ -377,6 +408,9 @@ export async function getAbsenceSettings() {
       edit_roles: settings.absence_edit_roles || defaultSettings.edit_roles
     }
   }
+
+  const cachedAbsence = _cacheGet<{ view_roles: string[]; edit_roles: string[] }>('absence_settings')
+  if (cachedAbsence) return cachedAbsence
 
   const supabase = createClient()
   
@@ -418,10 +452,12 @@ export async function getAbsenceSettings() {
     }
   })
 
-  return {
+  const resultAbsence = {
     view_roles: Array.from(viewRoles),
     edit_roles: Array.from(editRoles)
   }
+  _cacheSet('absence_settings', resultAbsence, 60_000)
+  return resultAbsence
 }
 
 export async function saveAbsenceSettings(viewRoles: string[], editRoles: string[]) {
@@ -467,6 +503,7 @@ export async function saveAbsenceSettings(viewRoles: string[], editRoles: string
     return { success: false, message: 'Erro ao salvar configurações: ' + error.message }
   }
 
+  _cacheInvalidate('absence_settings')
   revalidatePath('/')
   return { success: true }
 }
@@ -509,6 +546,7 @@ export async function saveUnitNumber(unitId: string, numberText: string) {
     .from('app_settings')
     .upsert({ key: `unit_number_${unitId}`, value }, { onConflict: 'key' })
   if (error) return { success: false, message: 'Erro ao salvar número do setor: ' + error.message }
+  _cacheInvalidate('unit_numbers')
   revalidatePath('/escala')
   return { success: true }
 }
@@ -519,6 +557,8 @@ export async function getAllUnitNumbers(): Promise<Record<string, string>> {
     const map = (db.settings && db.settings.unit_numbers) || {}
     return map
   }
+  const cached = _cacheGet<Record<string, string>>('unit_numbers')
+  if (cached) return cached
   const supabase = createClient()
   const { data, error } = await supabase
     .from('app_settings')
@@ -531,6 +571,7 @@ export async function getAllUnitNumbers(): Promise<Record<string, string>> {
     const unitId = String(row.key).replace('unit_number_', '')
     result[unitId] = row.value || ''
   })
+  _cacheSet('unit_numbers', result, 60_000)
   return result
 }
 
@@ -721,9 +762,13 @@ export async function getEditableUnits() {
 
   const supabase = createClient()
   if (isGlobalAdmin) {
+    const cachedUnits = _cacheGet<{ id: string; title: string }[]>('all_units')
+    if (cachedUnits) return cachedUnits
     const { data, error } = await supabase.from('units').select('id,title').order('title', { ascending: true })
     if (error) return []
-    return data || []
+    const list = data || []
+    _cacheSet('all_units', list, 30_000)
+    return list
   }
 
   const { data, error } = await supabase
@@ -752,9 +797,13 @@ export async function getAllUnits() {
   }
 
   const supabase = createClient()
+  const cachedAllUnits = _cacheGet<{ id: string; title: string }[]>('all_units')
+  if (cachedAllUnits) return cachedAllUnits
   const { data, error } = await supabase.from('units').select('id,title').order('title', { ascending: true })
   if (error) return []
-  return data || []
+  const list = data || []
+  _cacheSet('all_units', list, 30_000)
+  return list
 }
 
 export async function getUnitMonthStatuses(month: number, year: number) {
@@ -1172,12 +1221,19 @@ async function _detectColumns(supabase: any, tableName: string, columnsToCheck: 
   if (key && _tableColumnsCache[key]) return _tableColumnsCache[key]
   const set = new Set<string>()
   try {
-    for (const col of columnsToCheck) {
-      try {
-        const { error } = await supabase.from(tableName).select(col).limit(1)
-        if (!error) set.add(col)
-      } catch {}
-    }
+    const checks = await Promise.all(
+      columnsToCheck.map(async (col) => {
+        try {
+          const { error } = await supabase.from(tableName).select(col).limit(1)
+          return error ? null : col
+        } catch {
+          return null
+        }
+      })
+    )
+    checks.forEach((col) => {
+      if (col) set.add(col)
+    })
   } catch {}
   if (key) _tableColumnsCache[key] = set
   return set
@@ -2495,6 +2551,15 @@ async function loginWithPortal(prevState: any, formData: FormData, portalConfig:
       try { cookies().delete(portalConfig.selectionCookieName) } catch {}
       try { cookies().delete({ name: portalConfig.selectionCookieName, path: portalConfig.basePath || '/' }) } catch {}
 
+      // Bloqueia acesso se cadastro estiver desativado (baixa em todos os vínculos ou inativo)
+      if (await _isNurseDeactivated(nurse, portalConfig.key)) {
+        return {
+          success: false,
+          deactivated: true,
+          message: 'Seu cadastro encontra-se desativado no sistema e o acesso foi bloqueado. Em caso de dúvidas, procure a Coordenação de RH ou a Coordenação Geral.',
+        }
+      }
+
       // Proceed to set session cookie
       const mustChangePassword = nurse.password === '123456'
       
@@ -2552,9 +2617,23 @@ async function loginWithPortal(prevState: any, formData: FormData, portalConfig:
       return { message: 'Senha incorreta (Local)' }
     }
 
-    if (validNurses.length > 1) {
+    const activeLocalNurses: any[] = []
+    for (const candidate of validNurses) {
+      if (!(await _isNurseDeactivated(candidate, portalConfig.key))) {
+        activeLocalNurses.push(candidate)
+      }
+    }
+    if (activeLocalNurses.length === 0) {
+      return {
+        success: false,
+        deactivated: true,
+        message: 'Seu cadastro encontra-se desativado no sistema e o acesso foi bloqueado. Em caso de dúvidas, procure a Coordenação de RH ou a Coordenação Geral.',
+      }
+    }
+
+    if (activeLocalNurses.length > 1) {
         // Multiple profiles found
-        const options = validNurses.map(n => ({
+        const options = activeLocalNurses.map(n => ({
             id: n.id,
             name: n.name,
             role: n.role,
@@ -2576,7 +2655,7 @@ async function loginWithPortal(prevState: any, formData: FormData, portalConfig:
         }
     }
 
-    const nurse = validNurses[0]
+    const nurse = activeLocalNurses[0]
     const mustChangePassword = password === '123456'
 
     let sectionTitle = ''
@@ -2644,9 +2723,24 @@ async function loginWithPortal(prevState: any, formData: FormData, portalConfig:
     return { message: 'Senha incorreta' }
   }
 
-  if (validNurses.length > 1) {
+  // Filtra perfis desativados (todos os vínculos com baixa / inativo)
+  const activeSupabaseNurses: any[] = []
+  for (const candidate of validNurses) {
+    if (!(await _isNurseDeactivated(candidate, portalConfig.key))) {
+      activeSupabaseNurses.push(candidate)
+    }
+  }
+  if (activeSupabaseNurses.length === 0) {
+    return {
+      success: false,
+      deactivated: true,
+      message: 'Seu cadastro encontra-se desativado no sistema e o acesso foi bloqueado. Em caso de dúvidas, procure a Coordenação de RH ou a Coordenação Geral.',
+    }
+  }
+
+  if (activeSupabaseNurses.length > 1) {
       // Multiple profiles found
-      const options = validNurses.map(n => ({
+      const options = activeSupabaseNurses.map(n => ({
           id: n.id,
           name: n.name,
           role: n.role,
@@ -2668,7 +2762,7 @@ async function loginWithPortal(prevState: any, formData: FormData, portalConfig:
       }
   }
 
-  const nurse = validNurses[0]
+  const nurse = activeSupabaseNurses[0]
   const mustChangePassword = password === '123456'
 
   let sectionTitle = ''
@@ -2714,6 +2808,73 @@ export async function login(prevState: any, formData: FormData) {
 
 export async function loginSamu(prevState: any, formData: FormData) {
   return loginWithPortal(prevState, formData, SAMU_PORTAL)
+}
+
+async function _isNurseDeactivated(nurse: any, portalKey: PortalKey = 'hma'): Promise<boolean> {
+  if (!nurse || !nurse.id) return true
+  const cleanCpf = String(nurse.cpf || '').replace(/\D/g, '')
+  if (cleanCpf === MASTER_PERMISSIONS_OWNER_CPF) return false
+
+  if (nurse.active === false || nurse.is_active === false) return true
+  const st = String(nurse.status || '').trim().toUpperCase()
+  if (st === 'INATIVO' || st === 'DESATIVADO' || st === 'BAIXADO') return true
+
+  let vinculos: any[] = []
+  if (isLocalMode(portalKey)) {
+    const db = readDb(portalKey) as any
+    const list = Array.isArray(db.nurse_vinculos) ? db.nurse_vinculos : []
+    vinculos = list.filter((v: any) => String(v?.nurse_id) === String(nurse.id))
+  } else {
+    try {
+      const supabase = createClient(portalKey)
+      const { data, error } = await supabase
+        .from('nurse_vinculos')
+        .select('id, data_baixa')
+        .eq('nurse_id', nurse.id)
+      if (!error && Array.isArray(data)) {
+        vinculos = data
+      }
+    } catch (_) { /* noop */ }
+  }
+
+  if (vinculos.length > 0 && vinculos.every((v: any) => Boolean(String(v?.data_baixa || '').trim()))) {
+    return true
+  }
+  return false
+}
+
+export async function checkCurrentUserDeactivated(portalKey?: PortalKey): Promise<boolean> {
+  const effectivePortal = resolvePortalKey(portalKey)
+  const user = getCurrentSessionUser()
+  if (!user || !user.id) return false
+
+  const cleanCpf = String(user.cpf || '').replace(/\D/g, '')
+  if (cleanCpf === MASTER_PERMISSIONS_OWNER_CPF) return false
+
+  try {
+    if (isLocalMode(effectivePortal)) {
+      const db = readDb(effectivePortal)
+      const nurse = (db.nurses || []).find((n: any) => String(n?.id) === String(user.id))
+      if (!nurse) return true
+      return _isNurseDeactivated(nurse, effectivePortal)
+    }
+
+    const supabase = createClient(effectivePortal)
+    const { data: nurse, error } = await supabase
+      .from('nurses')
+      .select('id, cpf')
+      .eq('id', user.id)
+      .maybeSingle()
+
+    if (error) {
+      // Erro transitório de rede: não derrubar sessão válida por acidente
+      return false
+    }
+    if (!nurse) return true
+    return _isNurseDeactivated(nurse, effectivePortal)
+  } catch (_) {
+    return false
+  }
 }
 
 function _extractEarliestDataAdmissaoFromVinculos(vinculos: any[] | undefined | null): string {
@@ -3653,11 +3814,21 @@ export async function getMonthlyUnscheduledStaffReport(month: number, year: numb
   }
 }
 
-export async function getMonthlyNote(month: number, year: number, unitId?: string | null) {
+export async function getMonthlyNote(month: number, year: number, unitId?: string | null, bypassFrozenSnapshot: boolean = false) {
   try {
     // ===== COERÇÃO FORTE =====
     year  = _safeYear(year)  as number
     month = _safeMonth(month) as number
+
+    if (unitId && !bypassFrozenSnapshot) {
+      const isRel = await _isScheduleCurrentlyReleased(month, year, unitId)
+      if (isRel) {
+        const snap = await _readReleasedSnapshot(month, year, unitId)
+        if (snap && typeof snap.monthlyNote === 'string') {
+          return { success: true, note: snap.monthlyNote }
+        }
+      }
+    }
 
     if (isLocalMode()) {
        const db = readDb()
@@ -3821,33 +3992,47 @@ export async function getUserDashboardData() {
   }
 
   const supabase = createClient()
-  
-  const { data: userData, error: userError } = await supabase
-    .from('nurses')
-    .select('*')
-    .eq('id', userId)
-    .single()
 
+  // Executa todas as leituras base do Dashboard em PARALELO (1 rodada em vez de 4 sequenciais)
+  let timeOffsQuery = supabase
+    .from('time_off_requests')
+    .select('*, nurses(name)')
+    .order('created_at', { ascending: false })
+
+  if (!isAdmin) {
+    timeOffsQuery = timeOffsQuery.eq('nurse_id', userId)
+  }
+
+  const cachedUnitsList = _cacheGet<{ id: string; title: string }[]>('all_units')
+
+  const [userRes, shiftsRes, sectionsRes, unitsRes, timeOffsRes] = await Promise.all([
+    supabase.from('nurses').select('*').eq('id', userId).single(),
+    supabase
+      .from('shifts')
+      .select(`
+        *,
+        nurses (
+          units (title),
+          schedule_sections (title)
+        )
+      `)
+      .gte('date', cutoffDateStr)
+      .eq('nurse_id', userId)
+      .order('date', { ascending: true }),
+    supabase.from('schedule_sections').select('id,title'),
+    cachedUnitsList ? Promise.resolve({ data: cachedUnitsList }) : supabase.from('units').select('id,title'),
+    timeOffsQuery,
+  ])
+
+  const { data: userData, error: userError } = userRes
   if (userError || !userData) return null
 
-  // Shifts (from cutoff date onwards), enriched with nurse's section and unit
-  const { data: rawShifts } = await supabase
-    .from('shifts')
-    .select(`
-      *,
-      nurses (
-        units (title),
-        schedule_sections (title)
-      )
-    `)
-    .gte('date', cutoffDateStr)
-    .eq('nurse_id', userId)
-    .order('date', { ascending: true })
+  const rawShifts = shiftsRes.data || []
 
   // Build month/year sets from shifts
   const monthsSet = new Set<number>()
   const yearsSet = new Set<number>()
-  ;(rawShifts || []).forEach((s: any) => {
+  rawShifts.forEach((s: any) => {
     const dateStr = s.date || s.shift_date
     if (dateStr) {
       const [y, m] = dateStr.split('-')
@@ -3858,7 +4043,7 @@ export async function getUserDashboardData() {
     }
   })
 
-  // Fetch monthly roster for the months that have shifts for this user
+  // Fetch monthly roster only when the user actually has upcoming shifts
   let rosterLookup: Record<string, { section_id: string | null, unit_id: string | null }> = {}
   if (monthsSet.size > 0 && yearsSet.size > 0) {
     const monthsArr = Array.from(monthsSet.values())
@@ -3866,7 +4051,7 @@ export async function getUserDashboardData() {
 
     const { data: rosterRows } = await supabase
       .from('monthly_rosters')
-      .select('*')
+      .select('month, year, section_id, unit_id')
       .eq('nurse_id', userId)
       .in('month', monthsArr)
       .in('year', yearsArr)
@@ -3879,18 +4064,16 @@ export async function getUserDashboardData() {
     }
   }
 
-  // Fetch sections and units to resolve titles
-  const [sectionsRes, unitsRes] = await Promise.all([
-    supabase.from('schedule_sections').select('id,title'),
-    supabase.from('units').select('id,title')
-  ])
   const sectionsById: Record<string, string> = {}
   const unitsById: Record<string, string> = {}
   ;(sectionsRes.data || []).forEach((s: any) => { sectionsById[s.id] = s.title })
   ;(unitsRes.data || []).forEach((u: any) => { unitsById[u.id] = u.title })
+  if (!cachedUnitsList && Array.isArray(unitsRes.data)) {
+    _cacheSet('all_units', unitsRes.data, 30_000)
+  }
 
   // Final enriched shifts using monthly roster assignment (escala)
-  const shifts = (rawShifts || []).map((s: any) => {
+  const shifts = rawShifts.map((s: any) => {
     const dateStr = s.date || s.shift_date
     const [y, m] = dateStr ? dateStr.split('-') : [undefined, undefined]
     const rosterKey = y && m ? `${parseInt(y, 10)}-${m}` : ''
@@ -3907,22 +4090,10 @@ export async function getUserDashboardData() {
     }
   })
 
-  // Time off requests
-  let timeOffsQuery = supabase
-    .from('time_off_requests')
-    .select('*, nurses(name)')
-    .order('created_at', { ascending: false })
-
-  if (!isAdmin) {
-    timeOffsQuery = timeOffsQuery.eq('nurse_id', userId)
-  }
-
-  const { data: timeOffs } = await timeOffsQuery
-
-  const enrichedTimeOffs = timeOffs?.map((r: any) => ({
+  const enrichedTimeOffs = (timeOffsRes.data || []).map((r: any) => ({
     ...r,
     nurse_name: r.nurses?.name || 'Desconhecido'
-  })) || []
+  }))
 
   return { shifts: shifts || [], timeOffs: enrichedTimeOffs, user: { ...userData, isAdmin, role: userData.role } }
 }
@@ -4178,11 +4349,220 @@ export async function getDailyShifts(date: string) {
   }
 }
 
-export async function getMonthlyScheduleData(month: number, year: number, unitId?: string, isPublic: boolean = false) {
+// ============================================================
+// 🔒 SNAPSHOT IMUTÁVEL DE ESCALA LIBERADA (PDF BLINDADO)
+//    - Congela todos os dados da escala no momento da liberação
+//    - Alterações futuras em cadastros (nurses, vínculos, setores, etc.)
+//      NÃO alteram escalas/PDFs já liberados
+//    - Cancelar liberação exige senha do usuário logado e remove o snapshot
+//    - Escalas de meses passados são bloqueadas para todos, exceto
+//      usuários autorizados em Permissões do Menu Lateral
+// ============================================================
+const RELEASED_SNAPSHOT_PREFIX = 'released_schedule_snapshot_v1_'
+
+function _getCurrentLocalYearMonth(): { year: number; month: number } {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Fortaleza',
+      year: 'numeric',
+      month: '2-digit',
+    }).formatToParts(new Date())
+    const y = Number(parts.find((p) => p.type === 'year')?.value)
+    const m = Number(parts.find((p) => p.type === 'month')?.value)
+    if (Number.isInteger(y) && Number.isInteger(m) && m >= 1 && m <= 12) {
+      return { year: y, month: m }
+    }
+  } catch (_) { /* fallback abaixo */ }
+  const now = new Date()
+  return { year: now.getFullYear(), month: now.getMonth() + 1 }
+}
+
+function _isPastScheduleMonth(month: number, year: number): boolean {
+  const cur = _getCurrentLocalYearMonth()
+  return year < cur.year || (year === cur.year && month < cur.month)
+}
+
+interface ReleasedScheduleSnapshot {
+  version: 1
+  frozenAt: string
+  month: number
+  year: number
+  unitId: string | null
+  scheduleData: {
+    nurses: any[]
+    roster: any[]
+    shifts: any[]
+    timeOffs: any[]
+    absences: any[]
+    sections: any[]
+    units: any[]
+    releases: any[]
+  }
+  monthlyNote: string
+}
+
+function _releasedSnapshotKey(month: number, year: number, unitId?: string | null): string {
+  const u = unitId ? String(unitId) : 'general'
+  return `${RELEASED_SNAPSHOT_PREFIX}${u}_${year}_${String(month).padStart(2, '0')}`
+}
+
+async function _isScheduleCurrentlyReleased(month: number, year: number, unitId?: string | null): Promise<boolean> {
+  if (isLocalMode()) {
+    try {
+      const db = readDb()
+      return (db.monthly_schedule_metadata || []).some(
+        (m: any) =>
+          m.month === month &&
+          m.year === year &&
+          (unitId ? String(m.unit_id) === String(unitId) : !m.unit_id) &&
+          Boolean(m.is_released)
+      )
+    } catch (_) {
+      return false
+    }
+  }
+  try {
+    const supabase = createClient()
+    let q = supabase
+      .from('monthly_schedule_metadata')
+      .select('is_released')
+      .eq('month', month)
+      .eq('year', year)
+      .eq('is_released', true)
+      .limit(1)
+    if (unitId) q = q.eq('unit_id', unitId)
+    else q = q.is('unit_id', null)
+    const { data, error } = await q.maybeSingle()
+    return !error && Boolean(data && (data as any).is_released)
+  } catch (_) {
+    return false
+  }
+}
+
+async function _readReleasedSnapshot(month: number, year: number, unitId?: string | null): Promise<ReleasedScheduleSnapshot | null> {
+  const key = _releasedSnapshotKey(month, year, unitId)
+  if (isLocalMode()) {
+    try {
+      const db = readDb() as any
+      const raw = db[key]
+      if (raw && typeof raw === 'object' && raw.scheduleData) return raw as ReleasedScheduleSnapshot
+    } catch (_) { /* noop */ }
+    return null
+  }
+  try {
+    const supabase = createClient()
+    const { data, error } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', key)
+      .maybeSingle()
+    if (!error && data && typeof (data as any).value === 'string' && (data as any).value.length > 0) {
+      const parsed = JSON.parse((data as any).value)
+      if (parsed && typeof parsed === 'object' && parsed.scheduleData) {
+        return parsed as ReleasedScheduleSnapshot
+      }
+    }
+  } catch (_) { /* noop */ }
+  return null
+}
+
+async function _writeReleasedSnapshot(month: number, year: number, unitId: string | null | undefined, snapshot: ReleasedScheduleSnapshot): Promise<void> {
+  const key = _releasedSnapshotKey(month, year, unitId)
+  if (isLocalMode()) {
+    try {
+      const db = readDb() as any
+      db[key] = snapshot
+      writeDb(db)
+    } catch (_) { /* noop */ }
+    return
+  }
+  try {
+    const supabase = createClient()
+    await supabase.from('app_settings').upsert(
+      { key, value: JSON.stringify(snapshot) },
+      { onConflict: 'key' }
+    )
+  } catch (e) {
+    console.warn('Falha ao salvar snapshot congelado da escala liberada:', e)
+  }
+}
+
+async function _deleteReleasedSnapshot(month: number, year: number, unitId?: string | null): Promise<void> {
+  const key = _releasedSnapshotKey(month, year, unitId)
+  if (isLocalMode()) {
+    try {
+      const db = readDb() as any
+      if (key in db) {
+        delete db[key]
+        writeDb(db)
+      }
+    } catch (_) { /* noop */ }
+    return
+  }
+  try {
+    const supabase = createClient()
+    await supabase.from('app_settings').delete().eq('key', key)
+  } catch (e) {
+    console.warn('Falha ao remover snapshot congelado da escala:', e)
+  }
+}
+
+export async function getMonthlyScheduleData(
+  month: number,
+  year: number,
+  unitId?: string,
+  isPublic: boolean = false,
+  bypassFrozenSnapshot: boolean = false
+) {
   try {
     // ===== COERÇÃO FORTE (evita startDate NaN e retorno vazio indevido) =====
     year  = _safeYear(year)  as number
     month = _safeMonth(month) as number
+
+    // 🔒 Se a escala desta unidade/mês estiver LIBERADA e possuir snapshot congelado,
+    // retorna diretamente o snapshot imutável (alterações futuras em cadastros não afetam o PDF)
+    if (unitId && !bypassFrozenSnapshot) {
+      const [currentlyReleased, frozenSnap] = await Promise.all([
+        _isScheduleCurrentlyReleased(month, year, unitId),
+        _readReleasedSnapshot(month, year, unitId),
+      ])
+      if (isPublic && !currentlyReleased) {
+        throw new Error('Acesso não autorizado: escala não liberada')
+      }
+      if (currentlyReleased && frozenSnap?.scheduleData) {
+        let mergedUnits = Array.isArray(frozenSnap.scheduleData.units) ? [...frozenSnap.scheduleData.units] : []
+        // Mantém o setor desta escala congelado (título/dados originais da liberação),
+        // mas mescla demais setores atuais no seletor quando usuário está logado (!isPublic)
+        if (!isPublic && !isLocalMode()) {
+          try {
+            let liveUnits = _cacheGet<any[]>('all_units')
+            if (!liveUnits) {
+              const supabaseUnits = createClient()
+              const { data: fetchedUnits } = await supabaseUnits.from('units').select('id,title').order('title')
+              if (Array.isArray(fetchedUnits) && fetchedUnits.length > 0) {
+                liveUnits = fetchedUnits
+                _cacheSet('all_units', fetchedUnits, 30_000)
+              }
+            }
+            if (Array.isArray(liveUnits) && liveUnits.length > 0) {
+              const frozenCurrentUnit = mergedUnits.find((u: any) => String(u.id) === String(unitId))
+              mergedUnits = liveUnits.map((lu: any) =>
+                String(lu.id) === String(unitId) && frozenCurrentUnit ? frozenCurrentUnit : lu
+              )
+              if (frozenCurrentUnit && !mergedUnits.some((u: any) => String(u.id) === String(unitId))) {
+                mergedUnits.push(frozenCurrentUnit)
+              }
+            }
+          } catch (_) { /* mantém units congeladas */ }
+        }
+        return {
+          ...frozenSnap.scheduleData,
+          units: mergedUnits,
+          isFrozenSnapshot: true,
+          frozenAt: frozenSnap.frozenAt,
+        }
+      }
+    }
 
     const startDate = `${year}-${String(month).padStart(2, '0')}-01`
     const lastDay = new Date(year, month, 0).getDate()
@@ -4266,7 +4646,7 @@ export async function getMonthlyScheduleData(month: number, year: number, unitId
       }
       const nursesPatched = Array.from(nursesById.values())
 
-      return {
+      const resultLocal = {
         nurses: nursesPatched || [],
         roster: roster || [],
         shifts: shifts || [],
@@ -4276,6 +4656,22 @@ export async function getMonthlyScheduleData(month: number, year: number, unitId
         units: db.units || [],
         releases: releases || []
       }
+
+      // Auto-congela escalas antigas que já estavam liberadas antes desta atualização
+      if (unitId && !bypassFrozenSnapshot && releases.some((r: any) => r.is_released)) {
+        const noteRes = await getMonthlyNote(month, year, unitId, true)
+        await _writeReleasedSnapshot(month, year, unitId, {
+          version: 1,
+          frozenAt: new Date().toISOString(),
+          month,
+          year,
+          unitId,
+          scheduleData: resultLocal,
+          monthlyNote: noteRes.success ? (noteRes.note || '') : '',
+        })
+      }
+
+      return resultLocal
     }
 
     const supabase = createClient()
@@ -4358,25 +4754,76 @@ export async function getMonthlyScheduleData(month: number, year: number, unitId
       if (fallbackErr) throw fallbackErr
       roster = fallbackRoster || []
     }
+    const chunkArr = (arr: any[], size: number) =>
+      Array.from({ length: Math.ceil(arr.length / size) }, (_v, i) => arr.slice(i * size, i * size + size))
+
     const nurseIdList = Array.from(new Set(roster.map((r: any) => r.nurse_id).filter(Boolean)))
-    let nurses: any[] = []
-    if (nurseIdList.length > 0) {
-      const { data: nursesData, error: nursesError } = await supabase
-        .from('nurses')
-        .select('*')
-        .in('id', nurseIdList)
-        .order('name')
-        .range(0, 1000)
-      if (nursesError) console.error('Error fetching nurses:', nursesError)
-      const rawNurses = nursesData || []
-      nurses = rawNurses
-      try {
-        const enrichedMap = await _enrichNursesWithActiveVinculos(rawNurses, new Set(nurseIdList))
-        nurses = Array.from(enrichedMap.values()) as any[]
-      } catch (e) {
-        console.warn('[getMonthlyScheduleData supabase] enrichment vinculos falhou, usando nurses brutos.', e?.message || String(e))
-      }
-    }
+    const rosterIds = roster.map((r: any) => r.id).filter(Boolean)
+
+    // Executa busca de profissionais (+ vínculos) e plantões em PARALELO
+    const [nurses, shifts] = await Promise.all([
+      (async (): Promise<any[]> => {
+        if (nurseIdList.length === 0) return []
+        const nurseChunks = chunkArr(nurseIdList, 100)
+        const nurseChunkResults = await Promise.all(
+          nurseChunks.map(async (ids) => {
+            const { data: nursesData, error: nursesError } = await supabase
+              .from('nurses')
+              .select('*')
+              .in('id', ids)
+              .order('name')
+              .range(0, 1000)
+            if (nursesError) console.error('Error fetching nurses:', nursesError)
+            return nursesData || []
+          })
+        )
+        const rawNurses = nurseChunkResults.flat().sort((a: any, b: any) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'))
+        try {
+          const enrichedMap = await _enrichNursesWithActiveVinculos(rawNurses, new Set(nurseIdList))
+          return Array.from(enrichedMap.values()) as any[]
+        } catch (e: any) {
+          console.warn('[getMonthlyScheduleData supabase] enrichment vinculos falhou, usando nurses brutos.', e?.message || String(e))
+          return rawNurses
+        }
+      })(),
+      (async (): Promise<any[]> => {
+        if (rosterIds.length === 0) return []
+        const shiftChunks = chunkArr(rosterIds, 150)
+        const shiftChunkResults = await Promise.all(
+          shiftChunks.map(async (ids) => {
+            let { data: chunkShifts, error: shiftsError } = await supabase
+              .from('shifts')
+              .select('id, nurse_id, date, type, roster_id, created_at, is_red')
+              .in('roster_id', ids)
+              .gte('date', startDate)
+              .lte('date', endDate)
+              .range(0, 20000)
+            if (shiftsError) {
+              if (shiftsError.message?.includes('is_red')) {
+                const fallback = await supabase
+                  .from('shifts')
+                  .select('id, nurse_id, date, type, roster_id, created_at')
+                  .in('roster_id', ids)
+                  .gte('date', startDate)
+                  .lte('date', endDate)
+                  .range(0, 20000)
+                if (fallback.error) throw fallback.error
+                chunkShifts = fallback.data as any
+              } else {
+                throw shiftsError
+              }
+            }
+            return chunkShifts || []
+          })
+        )
+        return shiftChunkResults.flat().map((s: any) => ({
+          ...s,
+          shift_date: s.date,
+          shift_type: s.type,
+          is_red: !!s.is_red
+        }))
+      })(),
+    ])
 
     const timeOffsRaw = timeOffsData || []
     const timeOffNurseIds = Array.from(new Set(timeOffsRaw.map((t: any) => t.nurse_id).filter(Boolean)))
@@ -4388,71 +4835,33 @@ export async function getMonthlyScheduleData(month: number, year: number, unitId
     const missingTimeOffIds = timeOffNurseIds.filter((id) => !knownNameById.has(String(id)))
 
     if (missingTimeOffIds.length > 0) {
-      const chunk = (arr: any[], size: number) => Array.from({ length: Math.ceil(arr.length / size) }, (v, i) => arr.slice(i * size, i * size + size))
-      const chunks = chunk(missingTimeOffIds, 200)
-      for (const ids of chunks) {
-        const { data: extraNames, error: extraErr } = await supabase
-          .from('nurses')
-          .select('id,name')
-          .in('id', ids)
-          .range(0, 1000)
-        if (extraErr) {
-          console.error('Error fetching time-off nurse names:', extraErr)
-          continue
-        }
-        ;(extraNames || []).forEach((n: any) => {
-          if (!n?.id) return
-          if (!knownNameById.has(String(n.id))) {
-            knownNameById.set(String(n.id), String(n.name || ''))
+      const chunks = chunkArr(missingTimeOffIds, 100)
+      const extraChunks = await Promise.all(
+        chunks.map(async (ids) => {
+          const { data: extraNames, error: extraErr } = await supabase
+            .from('nurses')
+            .select('id,name')
+            .in('id', ids)
+            .range(0, 1000)
+          if (extraErr) {
+            console.error('Error fetching time-off nurse names:', extraErr)
+            return []
           }
+          return extraNames || []
         })
-      }
+      )
+      extraChunks.flat().forEach((n: any) => {
+        if (!n?.id) return
+        if (!knownNameById.has(String(n.id))) {
+          knownNameById.set(String(n.id), String(n.name || ''))
+        }
+      })
     }
 
     const timeOffs = timeOffsRaw.map((t: any) => ({
       ...t,
       nurse_name: knownNameById.get(String(t.nurse_id)) || ''
     }))
-
-    let shifts: any[] = []
-    const rosterIds = roster.map((r: any) => r.id).filter(Boolean)
-    if (rosterIds.length > 0) {
-      const chunk = (arr: any[], size: number) => Array.from({ length: Math.ceil(arr.length / size) }, (v, i) => arr.slice(i * size, i * size + size))
-      const chunks = chunk(rosterIds, 200)
-      const shiftRows: any[] = []
-      for (const ids of chunks) {
-        let { data: chunkShifts, error: shiftsError } = await supabase
-          .from('shifts')
-          .select('id, nurse_id, date, type, roster_id, created_at, is_red')
-          .in('roster_id', ids)
-          .gte('date', startDate)
-          .lte('date', endDate)
-          .range(0, 20000)
-        if (shiftsError) {
-          if (shiftsError.message?.includes('is_red')) {
-            const fallback = await supabase
-              .from('shifts')
-              .select('id, nurse_id, date, type, roster_id, created_at')
-              .in('roster_id', ids)
-              .gte('date', startDate)
-              .lte('date', endDate)
-              .range(0, 20000)
-            if (fallback.error) throw fallback.error
-            chunkShifts = fallback.data as any
-            shiftsError = null as any
-          } else {
-            throw shiftsError
-          }
-        }
-        if (chunkShifts && chunkShifts.length > 0) shiftRows.push(...chunkShifts)
-      }
-      shifts = shiftRows.map((s: any) => ({
-        ...s,
-        shift_date: s.date,
-        shift_type: s.type,
-        is_red: !!s.is_red
-      }))
-    }
 
     // Patch com snapshots (congela dados históricos da época do lançamento)
     const nursesByIdSb = new Map<string, any>()
@@ -4471,7 +4880,7 @@ export async function getMonthlyScheduleData(month: number, year: number, unitId
     }
     const nursesPatchedSb = Array.from(nursesByIdSb.values())
 
-    return {
+    const resultSb = {
         nurses: nursesPatchedSb || [],
         roster: roster,
         shifts: shifts,
@@ -4481,6 +4890,24 @@ export async function getMonthlyScheduleData(month: number, year: number, unitId
         units: units || [],
         releases: releasesData || []
     }
+
+    // Auto-congela escalas antigas que já estavam liberadas antes desta atualização
+    if (unitId && !bypassFrozenSnapshot && (releasesData || []).some((r: any) => r.is_released)) {
+      try {
+        const noteRes = await getMonthlyNote(month, year, unitId, true)
+        await _writeReleasedSnapshot(month, year, unitId, {
+          version: 1,
+          frozenAt: new Date().toISOString(),
+          month,
+          year,
+          unitId,
+          scheduleData: resultSb,
+          monthlyNote: noteRes.success ? (noteRes.note || '') : '',
+        })
+      } catch (_) { /* noop */ }
+    }
+
+    return resultSb
   } catch (error: any) {
     console.error('Critical error in getMonthlyScheduleData:', error)
     const errMsg = error?.message || String(error) || 'Erro desconhecido'
@@ -4663,9 +5090,34 @@ export async function releaseSchedule(month: number, year: number, unitId: strin
          } else {
              db.monthly_schedule_metadata.push(payload)
          }
-         writeDb(db)
-         revalidatePath('/')
-         return { success: true }
+          writeDb(db)
+          // Congela snapshot imutável no exato momento da liberação
+          if (unitId) {
+            const [liveData, noteRes] = await Promise.all([
+              getMonthlyScheduleData(month, year, unitId, false, true),
+              getMonthlyNote(month, year, unitId, true),
+            ])
+            await _writeReleasedSnapshot(month, year, unitId, {
+              version: 1,
+              frozenAt: new Date().toISOString(),
+              month,
+              year,
+              unitId,
+              scheduleData: {
+                nurses: liveData.nurses || [],
+                roster: liveData.roster || [],
+                shifts: liveData.shifts || [],
+                timeOffs: liveData.timeOffs || [],
+                absences: liveData.absences || [],
+                sections: liveData.sections || [],
+                units: liveData.units || [],
+                releases: liveData.releases || [],
+              },
+              monthlyNote: noteRes.success ? (noteRes.note || '') : '',
+            })
+          }
+          revalidatePath('/')
+          return { success: true }
       }
 
       const supabase = createClient()
@@ -4697,7 +5149,34 @@ export async function releaseSchedule(month: number, year: number, unitId: strin
           const { error } = await supabase.from('monthly_schedule_metadata').insert(payload)
           if (error) throw error
       }
+
+      // Congela snapshot imutável no exato momento da liberação
+      if (unitId) {
+        const [liveData, noteRes] = await Promise.all([
+          getMonthlyScheduleData(month, year, unitId, false, true),
+          getMonthlyNote(month, year, unitId, true),
+        ])
+        await _writeReleasedSnapshot(month, year, unitId, {
+          version: 1,
+          frozenAt: new Date().toISOString(),
+          month,
+          year,
+          unitId,
+          scheduleData: {
+            nurses: liveData.nurses || [],
+            roster: liveData.roster || [],
+            shifts: liveData.shifts || [],
+            timeOffs: liveData.timeOffs || [],
+            absences: liveData.absences || [],
+            sections: liveData.sections || [],
+            units: liveData.units || [],
+            releases: liveData.releases || [],
+          },
+          monthlyNote: noteRes.success ? (noteRes.note || '') : '',
+        })
+      }
       
+      _cacheInvalidate('released_schedules')
       revalidatePath('/')
       return { success: true }
   } catch(e: any) {
@@ -4764,7 +5243,12 @@ export async function getRecentAbsences() {
   }))
 }
 
-export async function unreleaseSchedule(month: number, year: number, unitId: string | null) {
+export async function unreleaseSchedule(
+  month: number,
+  year: number,
+  unitId: string | null,
+  confirmPassword?: string
+) {
   try {
       if (unitId) {
         await checkScaleEditor(unitId)
@@ -4778,6 +5262,49 @@ export async function unreleaseSchedule(month: number, year: number, unitId: str
       month = safeMonth as number
       year  = safeYear  as number
 
+      // ===== VALIDAÇÃO OBRIGATÓRIA DE SESSÃO E BLOQUEIO DE MESES PASSADOS =====
+      const user = getCurrentSessionUser()
+      if (!user || !user.id) {
+        return { success: false, message: 'Sessão inválida. Faça login novamente.' }
+      }
+
+      if (_isPastScheduleMonth(month, year)) {
+        const canCancelPast = await _canCancelPastReleasedSchedules(user)
+        if (!canCancelPast) {
+          const cur = _getCurrentLocalYearMonth()
+          const monthNames = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+          const curMonthName = monthNames[cur.month - 1] || String(cur.month)
+          return {
+            success: false,
+            message: `Somente pode cancelar escalas de ${curMonthName}/${cur.year} em diante. Anterior ao mês de ${curMonthName} somente profissionais do RH. Favor solicitar ao RH.`,
+          }
+        }
+      }
+
+      // ===== VALIDAÇÃO OBRIGATÓRIA DE SENHA DO USUÁRIO LOGADO =====
+      const typedPassword = String(confirmPassword ?? '')
+      if (!typedPassword) {
+        return { success: false, message: 'Digite sua senha para cancelar a liberação da escala.' }
+      }
+
+      if (isLocalMode()) {
+        const db = readDb()
+        const currentNurse = (db.nurses || []).find((n: any) => String(n?.id) === String(user.id))
+        if (!currentNurse || String(currentNurse.password || '') !== typedPassword) {
+          return { success: false, message: 'Senha incorreta. A liberação da escala não foi cancelada.' }
+        }
+      } else {
+        const supabaseAuth = createClient()
+        const { data: currentNurse, error: authErr } = await supabaseAuth
+          .from('nurses')
+          .select('id, password')
+          .eq('id', user.id)
+          .maybeSingle()
+        if (authErr || !currentNurse || String((currentNurse as any).password || '') !== typedPassword) {
+          return { success: false, message: 'Senha incorreta. A liberação da escala não foi cancelada.' }
+        }
+      }
+
       if (isLocalMode()) {
         const db = readDb()
         const existingIndex = db.monthly_schedule_metadata.findIndex(m => m.month === month && m.year === year && (unitId ? m.unit_id === unitId : !m.unit_id))
@@ -4788,6 +5315,7 @@ export async function unreleaseSchedule(month: number, year: number, unitId: str
             db.monthly_schedule_metadata[existingIndex].release_signature = null
             writeDb(db)
         }
+        await _deleteReleasedSnapshot(month, year, unitId)
         revalidatePath('/')
         return { success: true }
       }
@@ -4808,6 +5336,8 @@ export async function unreleaseSchedule(month: number, year: number, unitId: str
           }).eq('id', existing.id)
           if (error) throw error
       }
+      await _deleteReleasedSnapshot(month, year, unitId)
+      _cacheInvalidate('released_schedules')
       
       revalidatePath('/')
       return { success: true }
@@ -5516,6 +6046,9 @@ export async function getReleasedSchedules() {
       return releases
     }
 
+    const cachedReleases = _cacheGet<any[]>('released_schedules')
+    if (cachedReleases) return cachedReleases
+
     const supabase = createClient()
     const { data, error } = await supabase
       .from('monthly_schedule_metadata')
@@ -5526,7 +6059,7 @@ export async function getReleasedSchedules() {
 
     if (error) throw error
     
-    return data.map((d: any) => ({
+    const mappedReleases = data.map((d: any) => ({
       id: d.id,
       month: d.month,
       year: d.year,
@@ -5536,6 +6069,8 @@ export async function getReleasedSchedules() {
       footer_text: d.footer_text,
       unit_name: d.units?.title
     }))
+    _cacheSet('released_schedules', mappedReleases, 30_000)
+    return mappedReleases
   } catch (error) {
     console.error('Error fetching released schedules:', error)
     return []
@@ -7200,6 +7735,8 @@ export async function deleteNurse(id: string) {
   await supabase.from('shifts').delete().eq('nurse_id', id)
   await supabase.from('time_off_requests').delete().eq('nurse_id', id)
   await supabase.from('monthly_rosters').delete().eq('nurse_id', id)
+  try { await supabase.from('nurse_vinculos').delete().eq('nurse_id', id) } catch (e) {}
+  try { await supabase.from('scale_permissions').delete().eq('nurse_id', id) } catch (e) {}
   
   const { error } = await supabase.from('nurses').delete().eq('id', id)
 
@@ -7674,9 +8211,10 @@ function _sanitizeSidebarPermissions(raw: any): SidebarMenuPermissions {
     }
   }
 
-  // Regra exclusiva: Permissões do Menu Lateral sempre opera em modo SELECTED_USERS
+  // Regras exclusivas: sempre operam em modo SELECTED_USERS
   // (somente Fernando Augusto Silva Rodrigues + pessoas selecionadas na lista)
   base.items.permissoes_menu = 'SELECTED_USERS'
+  base.items.cancelar_escala_passada = 'SELECTED_USERS'
 
   base.updatedAt = typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined
   base.updatedBy = typeof raw.updatedBy === 'string' ? raw.updatedBy : undefined
@@ -7718,6 +8256,30 @@ async function _canManageSidebarPermissions(user?: any, loadedPerms?: SidebarMen
   const userId = String(current.id || '').trim()
   const cleanCpf = String(current.cpf || '').replace(/\D/g, '')
   return _isUserInAllowedList(userId, cleanCpf, perms.selectedUsers?.items?.permissoes_menu)
+}
+
+async function _canCancelPastReleasedSchedules(user?: any, loadedPerms?: SidebarMenuPermissions): Promise<boolean> {
+  const current = user ?? getCurrentSessionUser()
+  if (!current) return false
+  if (_isMasterPermissionsOwner(current)) return true
+  const perms = loadedPerms ?? (await getSidebarPermissions())
+  const userId = String(current.id || '').trim()
+  const cleanCpf = String(current.cpf || '').replace(/\D/g, '')
+  return _isUserInAllowedList(userId, cleanCpf, perms.selectedUsers?.items?.cancelar_escala_passada)
+}
+
+export async function canCurrentUserCancelPastReleasedSchedules(): Promise<{
+  allowed: boolean
+  currentMonth: number
+  currentYear: number
+}> {
+  const cur = _getCurrentLocalYearMonth()
+  const allowed = await _canCancelPastReleasedSchedules()
+  return {
+    allowed,
+    currentMonth: cur.month,
+    currentYear: cur.year,
+  }
 }
 
 export async function getUsersForPermissionsPicker(): Promise<{ id: string; name: string; cpf: string; role: string }[]> {
@@ -7771,6 +8333,9 @@ export async function getUsersForPermissionsPicker(): Promise<{ id: string; name
 }
 
 export async function getSidebarPermissions(): Promise<SidebarMenuPermissions> {
+  const cachedPerms = _cacheGet<SidebarMenuPermissions>('sidebar_permissions')
+  if (cachedPerms) return cachedPerms
+
   // 1. Tenta carregar formato NOVO (sidebar_permissions_v2)
   let loadedNew: SidebarMenuPermissions | null = null
 
@@ -7800,7 +8365,10 @@ export async function getSidebarPermissions(): Promise<SidebarMenuPermissions> {
     }
   }
 
-  if (loadedNew) return loadedNew
+  if (loadedNew) {
+    _cacheSet('sidebar_permissions', loadedNew, 60_000)
+    return loadedNew
+  }
 
   // 2. Fallback: tenta carregar formato LEGADO (reports_permissions) e converter
   let legacyRaw: any = null
@@ -7869,6 +8437,7 @@ export async function saveSidebarPermissions(next: SidebarMenuPermissions) {
     if (error) {
       return { success: false, message: `Erro Supabase: ${error.message}` }
     }
+    _cacheInvalidate('sidebar_permissions')
     revalidatePath('/')
     revalidatePath('/servidores')
     revalidatePath('/escala')
@@ -7890,10 +8459,10 @@ export interface SidebarPermissionEvaluation {
 
 function _checkLevel(
   level: MenuAccessLevel,
-  ctx: { isSuperAdmin: boolean; isCoordGeral: boolean; isCoordSetor: boolean; userId: string; cleanCpf: string },
+  ctx: { isMasterOwner: boolean; isCoordGeral: boolean; isCoordSetor: boolean; userId: string; cleanCpf: string },
   allowedUserIds?: string[]
 ): boolean {
-  if (ctx.isSuperAdmin) return true
+  if (ctx.isMasterOwner) return true
   switch (level) {
     case 'EVERYONE':
       return true
@@ -7902,16 +8471,9 @@ function _checkLevel(
     case 'COORD_GERAL_ONLY':
       return ctx.isCoordGeral
     case 'SELECTED_USERS': {
-      if (ctx.isCoordGeral) return true
-      if (!Array.isArray(allowedUserIds) || allowedUserIds.length === 0) return false
-      return allowedUserIds.some((entry) => {
-        const cleanEntry = String(entry || '').trim()
-        if (!cleanEntry) return false
-        if (ctx.userId && cleanEntry === ctx.userId) return true
-        const digits = cleanEntry.replace(/\D/g, '')
-        if (ctx.cleanCpf && digits.length >= 6 && digits === ctx.cleanCpf) return true
-        return false
-      })
+      // ESTRITO: somente o Acesso Master (Fernando) e as pessoas explicitamente selecionadas na lista
+      // (mesmo outros usuários de Coordenação Geral / Coordenador NÃO veem se não estiverem na lista)
+      return _isUserInAllowedList(ctx.userId, ctx.cleanCpf, allowedUserIds)
     }
     default:
       return false
@@ -7934,14 +8496,11 @@ export async function evaluateSidebarPermissionsForCurrentUser(): Promise<Sideba
   } catch (_) { /* noop */ }
 
   const cleanCpf = String(cpf || '').replace(/\D/g, '')
-  const isSuperAdmin =
-    role === 'ADMIN' ||
-    role === 'COORDENACAO_GERAL' ||
-    cleanCpf === '02170025367'
-  const isCoordGeral = role === 'COORDENACAO_GERAL' || isSuperAdmin
+  const isMasterOwner = _isMasterPermissionsOwner(userObj)
+  const isCoordGeral = isMasterOwner || role === 'ADMIN' || role === 'COORDENACAO_GERAL'
   const isCoordSetor = role === 'COORDENADOR'
 
-  const ctx = { isSuperAdmin, isCoordGeral, isCoordSetor, userId, cleanCpf }
+  const ctx = { isMasterOwner, isCoordGeral, isCoordSetor, userId, cleanCpf }
   const perms = await getSidebarPermissions()
 
   const itemsRes = {} as SidebarPermissionEvaluation['items']
@@ -7949,8 +8508,15 @@ export async function evaluateSidebarPermissionsForCurrentUser(): Promise<Sideba
     if (itemDef.id === 'permissoes_menu') {
       // Exclusivo: Fernando Augusto Silva Rodrigues + pessoas explicitamente selecionadas na lista
       itemsRes.permissoes_menu =
-        _isMasterPermissionsOwner(userObj) ||
+        isMasterOwner ||
         _isUserInAllowedList(userId, cleanCpf, perms.selectedUsers?.items?.permissoes_menu)
+      continue
+    }
+    if (itemDef.id === 'cancelar_escala_passada') {
+      // Exclusivo: bloqueado para todos, exceto Fernando + pessoas selecionadas na lista
+      itemsRes.cancelar_escala_passada =
+        isMasterOwner ||
+        _isUserInAllowedList(userId, cleanCpf, perms.selectedUsers?.items?.cancelar_escala_passada)
       continue
     }
     const level = perms.items[itemDef.id] || DEFAULT_SIDEBAR_PERMISSIONS.items[itemDef.id]
