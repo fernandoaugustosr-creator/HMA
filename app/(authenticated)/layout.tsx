@@ -48,7 +48,7 @@ export default async function AuthenticatedLayout({
   // 🔐 Permissões completas do Sidebar (todos os menus + relatórios)
   // Fallback seguro: se erro na avaliação, usa hard-coded padrão
   let menuPerms: Record<SidebarMenuItemId, boolean>
-  let sidebarReports: { management: boolean; scheduled: boolean; canSeeMenu: boolean }
+  let sidebarReports: { management: boolean; scheduled: boolean; unscheduled: boolean; canSeeMenu: boolean }
 
   try {
     const sidebarEval = await evaluateSidebarPermissionsForCurrentUser()
@@ -56,6 +56,7 @@ export default async function AuthenticatedLayout({
     sidebarReports = {
       management: sidebarEval.reports.management,
       scheduled: sidebarEval.reports.scheduled,
+      unscheduled: sidebarEval.reports.unscheduled,
       canSeeMenu: sidebarEval.canSeeReportsMenu,
     }
   } catch (e: any) {
@@ -65,7 +66,7 @@ export default async function AuthenticatedLayout({
       (SIDEBAR_MENU_ITEMS as unknown as { id: SidebarMenuItemId; defaultLevel: string }[]).map(item => {
         const level = item.defaultLevel
         let visible = true
-        if (level === 'COORD_GERAL_ONLY') visible = !!isAdmin
+        if (level === 'COORD_GERAL_ONLY' || level === 'SELECTED_USERS') visible = !!isAdmin
         else if (level === 'COORD_SETOR') visible = !!isAdmin || !!isCoordenadorSetor
         return [item.id, visible]
       })
@@ -73,6 +74,7 @@ export default async function AuthenticatedLayout({
     sidebarReports = {
       management: !!isAdmin,
       scheduled: !!isAdmin || !!isCoordenadorSetor,
+      unscheduled: !!isAdmin || !!isCoordenadorSetor,
       canSeeMenu: !!isAdmin || !!isCoordenadorSetor,
     }
   }
@@ -92,8 +94,9 @@ export default async function AuthenticatedLayout({
   return (
     <ReportsPermissionModalProvider>
       <ReportLauncherProvider
-        canRunManagementReport={permEvaluation.canRunManagement}
-        canRunScheduledReport={permEvaluation.canRunScheduled}
+        canRunManagementReport={sidebarReports.management}
+        canRunScheduledReport={sidebarReports.scheduled}
+        canRunUnscheduledReport={sidebarReports.unscheduled}
       >
         <div className="flex flex-col md:flex-row min-h-screen bg-white">
           <div className="no-print md:h-screen md:sticky md:top-0">

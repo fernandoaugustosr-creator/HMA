@@ -7,7 +7,7 @@ import logoHma from '@/public/logo-hma.png'
 import logoSamu from '@/public/logo_samu.png'
 import logoPrefeitura from '@/public/logo-prefeitura.png'
 import { usePathname } from 'next/navigation'
-import { ChevronLeft, ChevronRight, FileBarChart, FileSpreadsheet, LogOut, LayoutDashboard, CalendarCheck2, Users2, Repeat2, CalendarRange, ClipboardList, Download, ShieldCheck, History, ArrowLeftRight, Pause, Sparkles, Settings } from 'lucide-react'
+import { ChevronLeft, ChevronRight, FileBarChart, FileSpreadsheet, FileCheck2, UserX, LogOut, LayoutDashboard, CalendarCheck2, Users2, Repeat2, CalendarRange, ClipboardList, Download, ShieldCheck, History, ArrowLeftRight, Pause, Sparkles, Settings } from 'lucide-react'
 import { SidebarReportLink, useReportLauncher } from './ReportLauncher'
 import { useReportsPermissionModal } from './ReportsPermissionModalProvider'
 import type { SidebarMenuItemId } from '@/lib/sidebar-menu-items'
@@ -96,6 +96,15 @@ export default function Sidebar({
 
   // Força a re-renderização para garantir que o botão de logout apareça
   const role = user?.role || ''
+  const roleDisplayMap: Record<string, string> = {
+    COORDENACAO_GERAL: 'Coordenação Geral',
+    ADMIN: 'Administrador',
+    COORDENADOR: 'Coordenador',
+    ENFERMEIRO: 'Enfermeiro(a)',
+    TECNICO: 'Técnico(a) de Enfermagem',
+    MEDICO: 'Médico(a)',
+  }
+  const roleDisplay = roleDisplayMap[String(role).toUpperCase()] || role
   const isAdmin = role === 'ADMIN' || role === 'COORDENACAO_GERAL' || String(user?.cpf || '').replace(/\D/g, '') === '02170025367'
   const canSeeScaleMenu = isAdmin || editableUnits.length > 0
 
@@ -115,6 +124,7 @@ export default function Sidebar({
     dashboard: <LayoutDashboard size={19} strokeWidth={2} />,
     escala: <CalendarCheck2 size={19} strokeWidth={2} />,
     servidores: <Users2 size={19} strokeWidth={2} />,
+    declaracoes: <FileCheck2 size={19} strokeWidth={2} />,
     permultas: <Repeat2 size={19} strokeWidth={2} />,
     folgas: <CalendarRange size={19} strokeWidth={2} />,
     faltas: <ClipboardList size={19} strokeWidth={2} />,
@@ -140,12 +150,13 @@ export default function Sidebar({
 
   const buildMainMenu = (): MenuItemDef[] => {
     const items: MenuItemDef[] = []
+    const hasExplicitPerms = Boolean(menuPerms)
 
     if (canSee('dashboard')) {
       items.push({ name: 'Dashboard', id: 'dashboard', href: withBasePath('/dashboard'), icon: Icons.dashboard })
     }
 
-    if (canSee('escala') && (isAdmin || role === 'COORDENADOR' ? canSeeScaleMenu : canSeeScaleMenu)) {
+    if (hasExplicitPerms ? (canSee('escala') || editableUnits.length > 0) : (canSee('escala') && canSeeScaleMenu)) {
       items.push({ name: 'Escala', id: 'escala', href: escalaHref, icon: Icons.escala })
     }
 
@@ -153,24 +164,28 @@ export default function Sidebar({
       items.push({ name: 'Servidores', id: 'servidores', href: withBasePath('/servidores'), icon: Icons.servidores })
     }
 
+    if (canSee('declaracoes') && (hasExplicitPerms || isAdmin || role === 'COORDENADOR')) {
+      items.push({ name: 'Declarações', id: 'declaracoes', href: withBasePath('/declaracoes'), icon: Icons.declaracoes })
+    }
+
     if (canSee('relatorios') && canSeeReports) {
       // Submenu será renderizado abaixo via SidebarReportLink
       items.push({ name: 'Relatórios', id: 'relatorios', href: withBasePath('/dashboard#reports'), icon: Icons.coordenacao })
     }
 
-    if (canSee('permultas') && (isAdmin || role === 'COORDENADOR')) {
+    if (canSee('permultas') && (hasExplicitPerms || isAdmin || role === 'COORDENADOR')) {
       items.push({ name: 'Permultas', id: 'permultas', href: withBasePath('/trocas'), icon: Icons.permultas })
     }
 
-    if (canSee('trocas') && (isAdmin || role === 'COORDENADOR')) {
+    if (canSee('trocas') && (hasExplicitPerms || isAdmin || role === 'COORDENADOR')) {
       items.push({ name: 'Trocas / Permutas', id: 'trocas', href: withBasePath('/trocas'), icon: Icons.trocas })
     }
 
-    if (canSee('folgas') && (isAdmin || role === 'COORDENADOR')) {
+    if (canSee('folgas') && (hasExplicitPerms || isAdmin || role === 'COORDENADOR')) {
       items.push({ name: 'Faltas e Folgas', id: 'folgas', href: folgasPath, icon: Icons.folgas })
     }
 
-    if (canSee('coordenacao') && (isAdmin || role === 'COORDENADOR')) {
+    if (canSee('coordenacao') && (hasExplicitPerms || isAdmin || role === 'COORDENADOR')) {
       const submenu: MenuItemDef['submenu'] = []
       if (isAdmin) {
         submenu.push({ name: 'Faltas', href: withBasePath('/coordenacao?tab=falta') })
@@ -194,11 +209,11 @@ export default function Sidebar({
       items.push({ name: 'Escalas Liberadas', id: 'downloads', href: withBasePath('/downloads'), icon: Icons.downloads })
     }
 
-    if (canSee('frases') && isAdmin) {
+    if (canSee('frases') && (hasExplicitPerms || isAdmin)) {
       items.push({ name: 'Frases Motivacionais', id: 'frases', href: withBasePath('/frases-motivacionais'), icon: Icons.frases })
     }
 
-    if (canSee('permissoes_menu') && isAdmin) {
+    if (canSee('permissoes_menu') && (hasExplicitPerms || isAdmin)) {
       items.push({
         name: 'Permissões do Menu',
         id: 'permissoes_menu',
@@ -208,7 +223,7 @@ export default function Sidebar({
       })
     }
 
-    if (canSee('logs') && isAdmin) {
+    if (canSee('logs') && (hasExplicitPerms || isAdmin)) {
       items.push({ name: 'Logs de Login', id: 'logs', href: withBasePath('/logs?label=Logs%20de%20Login'), icon: Icons.logs })
     }
 
@@ -419,6 +434,16 @@ export default function Sidebar({
                           containerClass="ml-10"
                           onClick={() => setIsMobileMenuOpen(false)}
                         />
+                        <SidebarReportLink
+                          kind="unscheduled"
+                          label="Não Escalados"
+                          Icon={UserX}
+                          iconClass=""
+                          submenu
+                          compact
+                          containerClass="ml-10"
+                          onClick={() => setIsMobileMenuOpen(false)}
+                        />
                       </div>
                     )}
 
@@ -455,8 +480,8 @@ export default function Sidebar({
                 <div className="ml-3 overflow-hidden min-w-0 flex-1">
                   <p className="text-[13.5px] font-bold text-slate-900 truncate leading-tight">{user?.name || 'Usuário'}</p>
                   <p className="text-[11px] text-slate-500 truncate mt-0.5">{user?.cpf || ''}</p>
-                  <p className={`text-[10.5px] truncate font-black uppercase tracking-wider mt-1 ${theme.role}`}>
-                    {user?.role || ''}
+                  <p className={`text-[10.5px] truncate font-extrabold tracking-wide mt-0.5 ${theme.role}`}>
+                    {roleDisplay}
                   </p>
                 </div>
               </div>
@@ -612,7 +637,7 @@ export default function Sidebar({
 
                 {/* Submenu Relatórios */}
                 {isRelatorios && !isCollapsed && (
-                  <div className="mt-1.5 space-y-1">
+                  <div className="mt-1.5 ml-7 pl-3 border-l-2 border-blue-100/90 space-y-1">
                     <SidebarReportLink
                       kind="management"
                       label="Relatório Gerencial"
@@ -620,7 +645,7 @@ export default function Sidebar({
                       iconClass=""
                       submenu
                       compact
-                      containerClass="ml-12"
+                      containerClass=""
                     />
                     <SidebarReportLink
                       kind="scheduled"
@@ -629,7 +654,16 @@ export default function Sidebar({
                       iconClass=""
                       submenu
                       compact
-                      containerClass="ml-12"
+                      containerClass=""
+                    />
+                    <SidebarReportLink
+                      kind="unscheduled"
+                      label="Não Escalados"
+                      Icon={UserX}
+                      iconClass=""
+                      submenu
+                      compact
+                      containerClass=""
                     />
                   </div>
                 )}
@@ -655,25 +689,19 @@ export default function Sidebar({
         </nav>
 
         {/* Footer: Usuário + Sair */}
-        <div className={`mt-auto pt-3 border-t ${theme.divider} p-2.5 relative overflow-hidden`}>
-          {/* Gradiente sutil no footer */}
-          <div
-            className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/3 w-56 h-56 rounded-full opacity-[0.06] blur-3xl pointer-events-none"
-            style={{ backgroundImage: theme.topGradient }}
-          />
-          <div className={`relative z-10 flex items-center mb-3 ${isCollapsed ? 'justify-center' : 'px-2'}`}>
+        <div className={`mt-auto pt-3 border-t ${theme.divider} p-3 relative overflow-hidden bg-gradient-to-t from-blue-50/50 via-white to-white`}>
+          <div className={`relative z-10 flex items-center mb-2.5 ${isCollapsed ? 'justify-center' : 'p-2 rounded-2xl bg-white border border-slate-200/75 shadow-sm'}`}>
             <div
-              className={`w-11 h-11 rounded-2xl flex items-center justify-center font-black shrink-0 ${theme.avatar}`}
+              className={`w-10 h-10 rounded-xl flex items-center justify-center font-black shrink-0 ${theme.avatar}`}
               style={!isSamuPortal ? { backgroundImage: theme.avatarBg } : undefined}
             >
               {user?.name?.charAt(0) || 'U'}
             </div>
             {!isCollapsed && (
-              <div className="ml-3 overflow-hidden min-w-0 flex-1">
-                <p className="text-[13.5px] font-bold text-slate-900 truncate leading-tight">{user?.name || 'Usuário'}</p>
-                <p className="text-[11px] text-slate-500 truncate mt-0.5">{user?.cpf || ''}</p>
-                <p className={`text-[10.5px] truncate font-black uppercase tracking-wider mt-1 ${theme.role}`}>
-                  {user?.role || ''}
+              <div className="ml-2.5 overflow-hidden min-w-0 flex-1">
+                <p className="text-[12.5px] font-extrabold text-slate-900 truncate leading-tight">{user?.name || 'Usuário'}</p>
+                <p className={`text-[10.5px] truncate font-bold mt-0.5 ${theme.role}`}>
+                  {roleDisplay}
                 </p>
               </div>
             )}
@@ -681,10 +709,10 @@ export default function Sidebar({
           <form action={logoutAction} className="relative z-10">
             <button
               type="submit"
-              className={`w-full flex items-center ${isCollapsed ? 'justify-center' : 'justify-start gap-2 px-3.5'} py-2.5 text-[13px] font-bold text-red-600 bg-gradient-to-b from-red-50 to-red-50/60 hover:from-red-100 hover:to-red-50 border border-red-200/50 rounded-2xl transition-all duration-200 active:scale-[0.98] shadow-sm`}
+              className={`w-full flex items-center ${isCollapsed ? 'justify-center' : 'justify-center gap-2 px-3.5'} py-2.5 text-[12.5px] font-bold text-red-600 bg-red-50/75 hover:bg-red-100/80 border border-red-200/60 rounded-xl transition-all duration-200 active:scale-[0.98]`}
               title={isCollapsed ? 'Sair da Conta' : ''}
             >
-              <LogOut size={16} strokeWidth={2.3} />
+              <LogOut size={15} strokeWidth={2.3} />
               {!isCollapsed && 'Sair da Conta'}
             </button>
           </form>

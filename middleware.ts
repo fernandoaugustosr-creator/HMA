@@ -3,6 +3,9 @@ import type { NextRequest } from 'next/server'
 
 export function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname
+  if (path.startsWith('/validar-declaracao')) {
+    return NextResponse.next()
+  }
   const isSamuPath = path.startsWith('/samu')
   const portalConfig = isSamuPath
     ? {

@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { createClientForPortal } from '@/lib/supabase'
 import { readDbForPortal, writeDbForPortal, isLocalModeForPortal } from '@/lib/local-db'
 import { getCurrentPortalConfig, getCurrentSessionCookie, getCurrentSessionUser, HMA_PORTAL, SAMU_PORTAL, type PortalConfig, type PortalKey } from '@/lib/portal-session'
-import type { MenuAccessLevel, SidebarMenuItemId } from '@/lib/sidebar-menu-items'
+import type { MenuAccessLevel, SidebarMenuItemId, SidebarMenuPermissions, SidebarReportItemId } from '@/lib/sidebar-menu-items'
 import { SIDEBAR_MENU_ITEMS, DEFAULT_REPORTS_PERMISSIONS } from '@/lib/sidebar-menu-items'
 import { SESSION_IDLE_TIMEOUT_SECONDS } from '@/lib/constants'
 import { randomUUID } from 'crypto'
@@ -2940,20 +2940,31 @@ export async function getMonthlyManagementReport(month: number, year: number) {
         rosterList = rostersData || []
       }
       
-      // 3. Busca APENAS os enfermeiros que estão na escala do mês para ganhar performance
-      const nurseIds = Array.from(new Set(rosterList.map(r => r.nurse_id)))
+      // 3. Busca APENAS os enfermeiros que estão na escala do mês em blocos seguros (evita URL longa no filtro IN)
+      const nurseIds = Array.from(new Set(rosterList.map(r => r.nurse_id).filter(Boolean)))
       let nursesData: any[] = []
       
       if (nurseIds.length > 0) {
-          // Busca em blocos se houver muitos enfermeiros (supabase IN filter tem limites)
-          const { data, error: e1 } = await supabase
-            .from('nurses')
-            .select('id, name, vinculo, role')
-            .in('id', nurseIds)
-            .range(0, 1000)
-          
-          if (e1) throw new Error(`Erro ao buscar profissionais: ${e1.message}`)
-          nursesData = data || []
+          const CHUNK_SIZE = 100
+          const chunks: string[][] = []
+          for (let i = 0; i < nurseIds.length; i += CHUNK_SIZE) {
+            chunks.push(nurseIds.slice(i, i + CHUNK_SIZE))
+          }
+
+          const results = await Promise.all(
+            chunks.map(chunk =>
+              supabase
+                .from('nurses')
+                .select('id, name, vinculo, role')
+                .in('id', chunk)
+                .range(0, 1000)
+            )
+          )
+
+          for (const res of results) {
+            if (res.error) throw new Error(`Erro ao buscar profissionais: ${res.error.message}`)
+            if (Array.isArray(res.data)) nursesData.push(...res.data)
+          }
       }
 
       nurses = nursesData
@@ -3475,6 +3486,170 @@ export async function getMonthlyScheduledStaffReport(month: number, year: number
   } catch (e: any) {
     console.error('Error generating scheduled staff report:', e)
     return { success: false, message: 'Erro ao gerar relatório de escalados: ' + e.message }
+  }
+}
+
+export async function getMonthlyUnscheduledStaffReport(month: number, year: number) {
+  try {
+    await checkAdmin()
+
+    year = _safeYear(year) as number
+    month = _safeMonth(month) as number
+
+    const SHORT_MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+
+    const formatMonthsWithout = (diff: number | null): string => {
+      if (diff === null || diff <= 0) return 'Nunca escalado'
+      if (diff === 1) return 'Há 1 mês'
+      if (diff < 12) return `Há ${diff} meses`
+      const years = Math.floor(diff / 12)
+      const rem = diff % 12
+      const yearText = years === 1 ? '1 ano' : `${years} anos`
+      if (rem === 0) return `Há ${yearText}`
+      const monthText = rem === 1 ? '1 mês' : `${rem} meses`
+      return `Há ${yearText} e ${monthText}`
+    }
+
+    const classifyRole = (rawRole: any): 'ENF' | 'TEC' | 'AUX' | 'MED' | 'OUTROS' => {
+      const role = String(rawRole || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      if (role.includes('MEDICO') || role.includes('CLINICO') || role.includes('CIRURGIAO') || role.includes('PEDIATRA') || role.includes('ORTOPEDISTA') || role.includes('ANESTESISTA') || role.includes('OBSTETRA')) return 'MED'
+      if (role.includes('ENFERMEIR')) return 'ENF'
+      if (role.includes('TECNIC')) return 'TEC'
+      if (role.includes('AUXILIAR')) return 'AUX'
+      return 'OUTROS'
+    }
+
+    let nurses: any[] = []
+    let allRosters: any[] = []
+    let units: any[] = []
+
+    if (isLocalMode()) {
+      const db = readDb()
+      nurses = db.nurses || []
+      allRosters = db.monthly_rosters || []
+      units = db.units || []
+    } else {
+      nurses = (await getNurses()) || []
+      const supabase = createClient()
+
+      const { data: unitsData } = await supabase
+        .from('units')
+        .select('id, title')
+        .range(0, 9999)
+      units = unitsData || []
+
+      // Pagina monthly_rosters de 1000 em 1000 para nunca truncar historico completo
+      const PAGE_SIZE = 1000
+      let from = 0
+      while (true) {
+        const { data: page, error: pageErr } = await supabase
+          .from('monthly_rosters')
+          .select('nurse_id, month, year, unit_id')
+          .range(from, from + PAGE_SIZE - 1)
+        if (pageErr) {
+          throw new Error(`Erro ao buscar histórico de escalas: ${pageErr.message}`)
+        }
+        const batch = page || []
+        allRosters.push(...batch)
+        if (batch.length < PAGE_SIZE) break
+        from += PAGE_SIZE
+        if (from > 50000) break
+      }
+    }
+
+    const unitMap = new Map<string, string>()
+    units.forEach((u: any) => {
+      if (u?.id) unitMap.set(String(u.id), String(u.title || '').trim())
+    })
+
+    const targetYM = year * 12 + month
+    const scheduledInTargetMonth = new Set<string>()
+    const lastBeforeTarget = new Map<string, { ym: number; month: number; year: number; unitId: string }>()
+
+    for (const r of allRosters) {
+      const nid = String(r?.nurse_id || '').trim()
+      const rm = Number(r?.month)
+      const ry = Number(r?.year)
+      if (!nid || !rm || !ry) continue
+      const rym = ry * 12 + rm
+
+      if (rm === month && ry === year) {
+        scheduledInTargetMonth.add(nid)
+        continue
+      }
+
+      if (rym < targetYM) {
+        const prev = lastBeforeTarget.get(nid)
+        if (!prev || rym > prev.ym) {
+          lastBeforeTarget.set(nid, {
+            ym: rym,
+            month: rm,
+            year: ry,
+            unitId: String(r?.unit_id || ''),
+          })
+        }
+      }
+    }
+
+    const rows = nurses
+      .filter((n: any) => n?.id && !scheduledInTargetMonth.has(String(n.id)))
+      .map((n: any) => {
+        const nid = String(n.id)
+        const last = lastBeforeTarget.get(nid) || null
+        const monthsWithoutSchedule = last ? targetYM - last.ym : null
+        const lastScheduledLabel = last
+          ? `${SHORT_MONTHS[(last.month - 1) % 12] || last.month}/${last.year}`
+          : null
+        const lastSector = last?.unitId ? (unitMap.get(last.unitId) || '') : ''
+
+        const vinculosArr = Array.isArray(n.vinculos) ? n.vinculos : []
+        const isBaixado = vinculosArr.length > 0 && vinculosArr.every((v: any) => Boolean(String(v?.data_baixa || '').trim()))
+        const activeVinculos = vinculosArr
+          .filter((v: any) => !String(v?.data_baixa || '').trim())
+          .map((v: any) => String(v?.tipo_vinculo || '').trim().toUpperCase())
+          .filter(Boolean)
+        const vinculoDisplay = activeVinculos.length > 0
+          ? Array.from(new Set(activeVinculos)).join(' / ')
+          : (String(n.vinculo || '').trim() || '-')
+
+        return {
+          id: nid,
+          name: String(n.name || 'Sem nome').trim(),
+          cpf: String(n.cpf || '').trim(),
+          role: String(n.role || '').trim() || '-',
+          roleGroup: classifyRole(n.role),
+          vinculo: vinculoDisplay,
+          isBaixado,
+          phone: String(n.phone || '').trim() || '-',
+          monthsWithoutSchedule,
+          timeWithoutLabel: formatMonthsWithout(monthsWithoutSchedule),
+          lastScheduledLabel,
+          lastSector,
+        }
+      })
+
+    rows.sort((a, b) => {
+      // Ordena primeiro por mais tempo sem escalar (nunca escalados no topo), depois por nome
+      const scoreA = a.monthsWithoutSchedule === null ? 999999 : a.monthsWithoutSchedule
+      const scoreB = b.monthsWithoutSchedule === null ? 999999 : b.monthsWithoutSchedule
+      if (scoreB !== scoreA) return scoreB - scoreA
+      return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
+    })
+
+    return {
+      success: true,
+      data: {
+        month,
+        year,
+        totalRegistered: nurses.length,
+        totalScheduled: scheduledInTargetMonth.size,
+        totalUnscheduled: rows.length,
+        rows,
+      }
+    }
+  } catch (e: any) {
+    console.error('Error generating unscheduled staff report:', e)
+    return { success: false, message: 'Erro ao gerar relatório de não escalados: ' + (e?.message || String(e)) }
   }
 }
 
@@ -7385,6 +7560,11 @@ export interface SidebarMenuPermissionsAlias {
   reports: {
     management: MenuAccessLevel
     scheduled: MenuAccessLevel
+    unscheduled?: MenuAccessLevel
+  }
+  selectedUsers?: {
+    items?: Partial<Record<SidebarMenuItemId, string[]>>
+    reports?: Partial<Record<SidebarReportItemId, string[]>>
   }
   updatedAt?: string
   updatedBy?: string
@@ -7398,11 +7578,31 @@ const DEFAULT_SIDEBAR_PERMISSIONS: SidebarMenuPermissions = {
   reports: {
     management: 'COORD_GERAL_ONLY',
     scheduled: 'COORD_SETOR',
+    unscheduled: 'COORD_SETOR',
+  },
+  selectedUsers: {
+    items: {},
+    reports: {},
   },
 }
 
 const APP_SETTINGS_KEY = 'sidebar_permissions_v2'
 const APP_SETTINGS_KEY_LEGACY = 'reports_permissions'
+
+function _isValidMenuLevel(v: any): v is MenuAccessLevel {
+  return v === 'EVERYONE' || v === 'COORD_SETOR' || v === 'COORD_GERAL_ONLY' || v === 'SELECTED_USERS'
+}
+
+function _cleanSelectedIdList(raw: any): string[] {
+  if (!Array.isArray(raw)) return []
+  return Array.from(
+    new Set(
+      raw
+        .map((x: any) => String(x || '').trim())
+        .filter((x: string) => x.length > 0)
+    )
+  )
+}
 
 function _applyLegacyReportsPerms(target: SidebarMenuPermissions, legacyRaw: any): SidebarMenuPermissions {
   if (!legacyRaw) return target
@@ -7418,6 +7618,7 @@ function _applyLegacyReportsPerms(target: SidebarMenuPermissions, legacyRaw: any
     reports: {
       management: toLevel(!!mgmt?.allowCoordSetor, !!mgmt?.allowCoordGeral),
       scheduled: toLevel(!!sched?.allowCoordSetor, !!sched?.allowCoordGeral),
+      unscheduled: toLevel(!!sched?.allowCoordSetor, !!sched?.allowCoordGeral),
     },
   }
 }
@@ -7426,6 +7627,10 @@ function _sanitizeSidebarPermissions(raw: any): SidebarMenuPermissions {
   const base: SidebarMenuPermissions = {
     items: { ...DEFAULT_SIDEBAR_PERMISSIONS.items },
     reports: { ...DEFAULT_SIDEBAR_PERMISSIONS.reports },
+    selectedUsers: {
+      items: {},
+      reports: {},
+    },
     updatedAt: undefined,
     updatedBy: undefined,
   }
@@ -7436,22 +7641,96 @@ function _sanitizeSidebarPermissions(raw: any): SidebarMenuPermissions {
     for (const itemDef of SIDEBAR_MENU_ITEMS) {
       const k = itemDef.id
       const v = (raw.items as any)[k]
-      const isValid = v === 'EVERYONE' || v === 'COORD_SETOR' || v === 'COORD_GERAL_ONLY'
-      if (isValid) (base.items as any)[k] = v
+      if (_isValidMenuLevel(v)) (base.items as any)[k] = v
     }
   }
 
   if (raw.reports && typeof raw.reports === 'object') {
     const mg = (raw.reports as any).management
     const sc = (raw.reports as any).scheduled
-    if (mg === 'EVERYONE' || mg === 'COORD_SETOR' || mg === 'COORD_GERAL_ONLY') base.reports.management = mg
-    if (sc === 'EVERYONE' || sc === 'COORD_SETOR' || sc === 'COORD_GERAL_ONLY') base.reports.scheduled = sc
+    const un = (raw.reports as any).unscheduled
+    if (_isValidMenuLevel(mg)) base.reports.management = mg
+    if (_isValidMenuLevel(sc)) base.reports.scheduled = sc
+    if (_isValidMenuLevel(un)) base.reports.unscheduled = un
+  }
+
+  if (raw.selectedUsers && typeof raw.selectedUsers === 'object') {
+    if (raw.selectedUsers.items && typeof raw.selectedUsers.items === 'object') {
+      for (const itemDef of SIDEBAR_MENU_ITEMS) {
+        const cleaned = _cleanSelectedIdList((raw.selectedUsers.items as any)[itemDef.id])
+        if (cleaned.length > 0) {
+          base.selectedUsers!.items![itemDef.id] = cleaned
+        }
+      }
+    }
+    if (raw.selectedUsers.reports && typeof raw.selectedUsers.reports === 'object') {
+      const reportKeys: SidebarReportItemId[] = ['management', 'scheduled', 'unscheduled']
+      for (const rk of reportKeys) {
+        const cleaned = _cleanSelectedIdList((raw.selectedUsers.reports as any)[rk])
+        if (cleaned.length > 0) {
+          base.selectedUsers!.reports![rk] = cleaned
+        }
+      }
+    }
   }
 
   base.updatedAt = typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined
   base.updatedBy = typeof raw.updatedBy === 'string' ? raw.updatedBy : undefined
 
   return base
+}
+
+export async function getUsersForPermissionsPicker(): Promise<{ id: string; name: string; cpf: string; role: string }[]> {
+  try {
+    await checkAdmin()
+  } catch (_) {
+    return []
+  }
+
+  if (isLocalMode()) {
+    const db = readDb()
+    return (db.nurses || [])
+      .map((n: any) => ({
+        id: String(n?.id || ''),
+        name: String(n?.name || '').trim(),
+        cpf: String(n?.cpf || '').trim(),
+        role: String(n?.role || '').trim(),
+      }))
+      .filter((n: any) => n.id && n.name)
+      .sort((a: any, b: any) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }))
+  }
+
+  const supabase = createClient()
+  const all: { id: string; name: string; cpf: string; role: string }[] = []
+  const PAGE_SIZE = 1000
+  let from = 0
+  try {
+    while (true) {
+      const { data, error } = await supabase
+        .from('nurses')
+        .select('id, name, cpf, role')
+        .order('name', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1)
+      if (error) break
+      const batch = data || []
+      for (const n of batch as any[]) {
+        if (n?.id && n?.name) {
+          all.push({
+            id: String(n.id),
+            name: String(n.name).trim(),
+            cpf: String(n.cpf || '').trim(),
+            role: String(n.role || '').trim(),
+          })
+        }
+      }
+      if (batch.length < PAGE_SIZE) break
+      from += PAGE_SIZE
+      if (from > 10000) break
+    }
+  } catch (e) {
+    console.warn('getUsersForPermissionsPicker error:', e)
+  }
+  return all
 }
 
 export async function getSidebarPermissions(): Promise<SidebarMenuPermissions> {
@@ -7568,12 +7847,16 @@ export interface SidebarPermissionEvaluation {
   // Por item do menu (true = usuário tem permissão de visualizar)
   items: Record<SidebarMenuItemId, boolean>
   // Por subitem de relatório
-  reports: { management: boolean; scheduled: boolean }
+  reports: { management: boolean; scheduled: boolean; unscheduled: boolean }
   // Atalhos
   canSeeReportsMenu: boolean
 }
 
-function _checkLevel(level: MenuAccessLevel, ctx: { isSuperAdmin: boolean; isCoordGeral: boolean; isCoordSetor: boolean }): boolean {
+function _checkLevel(
+  level: MenuAccessLevel,
+  ctx: { isSuperAdmin: boolean; isCoordGeral: boolean; isCoordSetor: boolean; userId: string; cleanCpf: string },
+  allowedUserIds?: string[]
+): boolean {
   if (ctx.isSuperAdmin) return true
   switch (level) {
     case 'EVERYONE':
@@ -7582,18 +7865,32 @@ function _checkLevel(level: MenuAccessLevel, ctx: { isSuperAdmin: boolean; isCoo
       return ctx.isCoordGeral || ctx.isCoordSetor
     case 'COORD_GERAL_ONLY':
       return ctx.isCoordGeral
+    case 'SELECTED_USERS': {
+      if (ctx.isCoordGeral) return true
+      if (!Array.isArray(allowedUserIds) || allowedUserIds.length === 0) return false
+      return allowedUserIds.some((entry) => {
+        const cleanEntry = String(entry || '').trim()
+        if (!cleanEntry) return false
+        if (ctx.userId && cleanEntry === ctx.userId) return true
+        const digits = cleanEntry.replace(/\D/g, '')
+        if (ctx.cleanCpf && digits.length >= 6 && digits === ctx.cleanCpf) return true
+        return false
+      })
+    }
     default:
       return false
   }
 }
 
 export async function evaluateSidebarPermissionsForCurrentUser(): Promise<SidebarPermissionEvaluation> {
+  let userId = ''
   let cpf = ''
   let role = ''
   try {
     const c = cookies().get('session_user')
     if (c) {
       const u = JSON.parse(c.value)
+      userId = String(u.id || '').trim()
       cpf = String(u.cpf || '').replace(/\D/g, '')
       role = String(u.role || '').toUpperCase()
     }
@@ -7607,27 +7904,30 @@ export async function evaluateSidebarPermissionsForCurrentUser(): Promise<Sideba
   const isCoordGeral = role === 'COORDENACAO_GERAL' || isSuperAdmin
   const isCoordSetor = role === 'COORDENADOR'
 
-  const ctx = { isSuperAdmin, isCoordGeral, isCoordSetor }
+  const ctx = { isSuperAdmin, isCoordGeral, isCoordSetor, userId, cleanCpf }
   const perms = await getSidebarPermissions()
 
   const itemsRes = {} as SidebarPermissionEvaluation['items']
   for (const itemDef of SIDEBAR_MENU_ITEMS) {
     const level = perms.items[itemDef.id] || DEFAULT_SIDEBAR_PERMISSIONS.items[itemDef.id]
-    itemsRes[itemDef.id] = _checkLevel(level, ctx)
+    const allowed = perms.selectedUsers?.items?.[itemDef.id]
+    itemsRes[itemDef.id] = _checkLevel(level, ctx, allowed)
   }
 
+  const unscheduledLevel = perms.reports.unscheduled || perms.reports.scheduled || 'COORD_SETOR'
   const reportsRes = {
-    management: _checkLevel(perms.reports.management, ctx),
-    scheduled: _checkLevel(perms.reports.scheduled, ctx),
+    management: _checkLevel(perms.reports.management, ctx, perms.selectedUsers?.reports?.management),
+    scheduled: _checkLevel(perms.reports.scheduled, ctx, perms.selectedUsers?.reports?.scheduled),
+    unscheduled: _checkLevel(unscheduledLevel, ctx, perms.selectedUsers?.reports?.unscheduled),
   }
 
   // Sobe como fallback para manter compat com os antigos nomes de actions.ts (relatórios)
-  ;(reportsRes as any).canSeeMenu = reportsRes.management || reportsRes.scheduled
+  ;(reportsRes as any).canSeeMenu = reportsRes.management || reportsRes.scheduled || reportsRes.unscheduled
 
   return {
     items: itemsRes,
     reports: reportsRes,
-    canSeeReportsMenu: reportsRes.management || reportsRes.scheduled,
+    canSeeReportsMenu: reportsRes.management || reportsRes.scheduled || reportsRes.unscheduled,
   }
 }
 
@@ -8839,4 +9139,229 @@ export async function getNextUnseenMotivationalPhraseForCurrentUser(
   })
 
   return picked
+}
+
+// ============================================================
+// 📜 DECLARAÇÕES DE SERVIDORES (emissão, histórico e QR Code)
+// ============================================================
+export interface ServerDeclaration {
+  id: string
+  code: string
+  verifyToken: string
+  nurseId: string
+  nurseName: string
+  nurseCpf: string
+  nurseRole: string
+  nurseVinculo: string
+  title: string
+  bodyText: string
+  isCustomText: boolean
+  dateLocation: string
+  signerTitle: string
+  signerOrg: string
+  issuedBy: string
+  issuedAt: string
+}
+
+const DECLARATIONS_SETTINGS_KEY = 'server_declarations_v1'
+
+async function _readDeclarationsRaw(): Promise<ServerDeclaration[]> {
+  if (isLocalMode()) {
+    try {
+      const db = readDb() as any
+      const raw = db[DECLARATIONS_SETTINGS_KEY]
+      return Array.isArray(raw) ? raw : []
+    } catch (_) {
+      return []
+    }
+  }
+
+  const supabase = createClient()
+  try {
+    const { data, error } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', DECLARATIONS_SETTINGS_KEY)
+      .maybeSingle()
+    if (!error && data && typeof (data as any).value === 'string' && (data as any).value.length > 0) {
+      const parsed = JSON.parse((data as any).value)
+      return Array.isArray(parsed) ? parsed : []
+    }
+  } catch (_) { /* noop */ }
+  return []
+}
+
+async function _writeDeclarationsRaw(list: ServerDeclaration[]): Promise<{ success: boolean; message?: string }> {
+  if (isLocalMode()) {
+    try {
+      const db = readDb() as any
+      db[DECLARATIONS_SETTINGS_KEY] = list
+      writeDb(db)
+      revalidatePath('/declaracoes')
+      return { success: true }
+    } catch (e: any) {
+      return { success: false, message: e?.message || 'Erro ao salvar declarações no modo local.' }
+    }
+  }
+
+  const supabase = createClient()
+  const { error } = await supabase.from('app_settings').upsert(
+    { key: DECLARATIONS_SETTINGS_KEY, value: JSON.stringify(list) },
+    { onConflict: 'key' }
+  )
+  if (error) return { success: false, message: `Erro Supabase: ${error.message}` }
+  revalidatePath('/declaracoes')
+  return { success: true }
+}
+
+async function _canAccessDeclarations(): Promise<boolean> {
+  const user = getCurrentSessionUser()
+  if (!user) return false
+  const role = String(user.role || '').toUpperCase()
+  const cpf = String(user.cpf || '').replace(/\D/g, '')
+  if (role === 'ADMIN' || role === 'COORDENACAO_GERAL' || cpf === '02170025367') return true
+  try {
+    const evalRes = await evaluateSidebarPermissionsForCurrentUser()
+    return Boolean(evalRes.items.declaracoes)
+  } catch (_) {
+    return role === 'COORDENADOR'
+  }
+}
+
+export async function getDeclarations(): Promise<ServerDeclaration[]> {
+  const allowed = await _canAccessDeclarations()
+  if (!allowed) return []
+  const list = await _readDeclarationsRaw()
+  return list.sort((a, b) => String(b.issuedAt || '').localeCompare(String(a.issuedAt || '')))
+}
+
+export async function createDeclaration(input: {
+  nurseId: string
+  nurseName: string
+  nurseCpf?: string
+  nurseRole?: string
+  nurseVinculo?: string
+  title?: string
+  bodyText: string
+  isCustomText?: boolean
+  dateLocation: string
+  signerTitle?: string
+  signerOrg?: string
+}): Promise<{ success: boolean; declaration?: ServerDeclaration; message?: string }> {
+  const allowed = await _canAccessDeclarations()
+  if (!allowed) {
+    return { success: false, message: 'Acesso negado para emitir declarações.' }
+  }
+
+  const bodyText = String(input.bodyText || '').trim()
+  const nurseName = String(input.nurseName || '').trim()
+  if (!nurseName) return { success: false, message: 'Selecione um servidor.' }
+  if (!bodyText) return { success: false, message: 'O texto da declaração não pode ficar vazio.' }
+
+  const user = getCurrentSessionUser()
+  const issuedBy = String(user?.name || user?.cpf || 'Coordenação de RH').trim()
+
+  const current = await _readDeclarationsRaw()
+  const year = new Date().getFullYear()
+  const yearPrefix = `DECL-${year}-`
+  let maxSeq = 0
+  for (const d of current) {
+    const c = String(d?.code || '')
+    if (c.startsWith(yearPrefix)) {
+      const num = parseInt(c.slice(yearPrefix.length), 10)
+      if (!isNaN(num) && num > maxSeq) maxSeq = num
+    }
+  }
+  const code = `${yearPrefix}${String(maxSeq + 1).padStart(4, '0')}`
+  const verifyToken = `HMA-${randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`
+
+  const declaration: ServerDeclaration = {
+    id: randomUUID(),
+    code,
+    verifyToken,
+    nurseId: String(input.nurseId || ''),
+    nurseName,
+    nurseCpf: String(input.nurseCpf || '').trim(),
+    nurseRole: String(input.nurseRole || '').trim() || '-',
+    nurseVinculo: String(input.nurseVinculo || '').trim() || '-',
+    title: String(input.title || 'DECLARAÇÃO').trim().toUpperCase() || 'DECLARAÇÃO',
+    bodyText: bodyText.slice(0, 5000),
+    isCustomText: Boolean(input.isCustomText),
+    dateLocation: String(input.dateLocation || '').trim(),
+    signerTitle: String(input.signerTitle || 'Coordenação de Recursos Humanos (RH)').trim(),
+    signerOrg: String(input.signerOrg || 'Hospital Municipal de Açailândia — HMA').trim(),
+    issuedBy,
+    issuedAt: new Date().toISOString(),
+  }
+
+  const saved = await _writeDeclarationsRaw([declaration, ...current])
+  if (!saved.success) {
+    return { success: false, message: saved.message || 'Erro ao salvar declaração.' }
+  }
+  return { success: true, declaration }
+}
+
+export async function deleteDeclaration(id: string): Promise<{ success: boolean; message?: string }> {
+  try {
+    await checkAdmin()
+  } catch (_) {
+    return { success: false, message: 'Somente a Coordenação Geral pode excluir declarações.' }
+  }
+  const cleanId = String(id || '').trim()
+  if (!cleanId) return { success: false, message: 'ID inválido.' }
+  const current = await _readDeclarationsRaw()
+  const next = current.filter(d => String(d.id) !== cleanId)
+  if (next.length === current.length) {
+    return { success: false, message: 'Declaração não encontrada.' }
+  }
+  return _writeDeclarationsRaw(next)
+}
+
+export async function getDeclarationByVerifyToken(token: string): Promise<{
+  found: boolean
+  declaration?: {
+    code: string
+    verifyToken: string
+    nurseName: string
+    maskedCpf: string
+    nurseRole: string
+    nurseVinculo: string
+    title: string
+    dateLocation: string
+    signerTitle: string
+    signerOrg: string
+    issuedBy: string
+    issuedAt: string
+  }
+}> {
+  const clean = String(token || '').trim().toUpperCase()
+  if (!clean) return { found: false }
+  const list = await _readDeclarationsRaw()
+  const match = list.find(
+    d => String(d.verifyToken || '').toUpperCase() === clean || String(d.code || '').toUpperCase() === clean
+  )
+  if (!match) return { found: false }
+
+  const digits = String(match.nurseCpf || '').replace(/\D/g, '')
+  const maskedCpf = digits.length === 11
+    ? `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**`
+    : (match.nurseCpf ? 'Informado no cadastro' : 'Não informado')
+
+  return {
+    found: true,
+    declaration: {
+      code: match.code,
+      verifyToken: match.verifyToken,
+      nurseName: match.nurseName,
+      maskedCpf,
+      nurseRole: match.nurseRole,
+      nurseVinculo: match.nurseVinculo,
+      title: match.title,
+      dateLocation: match.dateLocation,
+      signerTitle: match.signerTitle,
+      signerOrg: match.signerOrg,
+      issuedBy: match.issuedBy,
+      issuedAt: match.issuedAt,
+    },
+  }
 }

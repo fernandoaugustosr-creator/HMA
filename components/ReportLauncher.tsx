@@ -1,12 +1,13 @@
 'use client'
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { FileBarChart, FileSpreadsheet, Loader2 } from 'lucide-react'
-import { getMonthlyManagementReport, getMonthlyScheduledStaffReport } from '@/app/actions'
+import { FileBarChart, FileSpreadsheet, Loader2, UserX } from 'lucide-react'
+import { getMonthlyManagementReport, getMonthlyScheduledStaffReport, getMonthlyUnscheduledStaffReport } from '@/app/actions'
 import ManagementReport from './ManagementReport'
 import ScheduledStaffReport from './ScheduledStaffReport'
+import UnscheduledStaffReport from './UnscheduledStaffReport'
 
-export type ReportKind = 'management' | 'scheduled'
+export type ReportKind = 'management' | 'scheduled' | 'unscheduled'
 
 interface ReportLauncherContextValue {
   openReport: (kind: ReportKind, month?: number, year?: number) => void
@@ -35,20 +36,27 @@ interface ReportLauncherProviderProps {
   children: React.ReactNode
   canRunManagementReport?: boolean
   canRunScheduledReport?: boolean
+  canRunUnscheduledReport?: boolean
 }
 
 export default function ReportLauncherProvider({
   children,
   canRunManagementReport = true,
   canRunScheduledReport = true,
+  canRunUnscheduledReport = true,
 }: ReportLauncherProviderProps) {
   const [pending, setPending] = useState<{ kind: ReportKind; month: number; year: number } | null>(null)
   const [managementData, setManagementData] = useState<any | null>(null)
   const [scheduledData, setScheduledData] = useState<any | null>(null)
+  const [unscheduledData, setUnscheduledData] = useState<any | null>(null)
+  const [activePeriod, setActivePeriod] = useState<{ month: number; year: number }>({
+    month: new Date().getMonth() + 1,
+    year: new Date().getFullYear(),
+  })
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const activeMonth = pending?.month ?? new Date().getMonth() + 1
-  const activeYear = pending?.year ?? new Date().getFullYear()
+  const activeMonth = pending?.month ?? activePeriod.month
+  const activeYear = pending?.year ?? activePeriod.year
   const activeLabel = useMemo(() => getDefaultMonthLabel(activeMonth, activeYear), [activeMonth, activeYear])
 
   const openReport = useCallback<ReportLauncherContextValue['openReport']>(async (kind, month, year) => {
@@ -63,8 +71,13 @@ export default function ReportLauncherProvider({
       setErrorMsg('Você não tem permissão para acessar o Relatório de Escalados.')
       return
     }
+    if (kind === 'unscheduled' && !canRunUnscheduledReport) {
+      setErrorMsg('Você não tem permissão para acessar o Relatório de Não Escalados.')
+      return
+    }
 
     setPending({ kind, month: targetMonth, year: targetYear })
+    setActivePeriod({ month: targetMonth, year: targetYear })
     setErrorMsg(null)
     try {
       if (kind === 'management') {
@@ -74,12 +87,19 @@ export default function ReportLauncherProvider({
         } else {
           setErrorMsg(res.message || 'Erro ao carregar relatório gerencial')
         }
-      } else {
+      } else if (kind === 'scheduled') {
         const res = await getMonthlyScheduledStaffReport(targetMonth, targetYear)
         if (res.success) {
           setScheduledData(res.data)
         } else {
           setErrorMsg(res.message || 'Erro ao carregar relatório de escalados')
+        }
+      } else {
+        const res = await getMonthlyUnscheduledStaffReport(targetMonth, targetYear)
+        if (res.success) {
+          setUnscheduledData(res.data)
+        } else {
+          setErrorMsg(res.message || 'Erro ao carregar relatório de não escalados')
         }
       }
     } catch (e: any) {
@@ -88,7 +108,7 @@ export default function ReportLauncherProvider({
     } finally {
       setPending(null)
     }
-  }, [canRunManagementReport, canRunScheduledReport])
+  }, [canRunManagementReport, canRunScheduledReport, canRunUnscheduledReport])
 
   useEffect(() => {
     if (errorMsg) {
@@ -108,9 +128,15 @@ export default function ReportLauncherProvider({
 
       {pending && (
         <div className="fixed bottom-4 right-4 z-[9998] bg-white rounded-2xl shadow-xl border border-slate-200 px-4 py-3 flex items-center gap-3">
-          <Loader2 size={18} className="animate-spin text-indigo-600" />
+          <Loader2 size={18} className="animate-spin text-blue-600" />
           <div className="text-xs font-bold uppercase tracking-wider text-slate-700">
-            Carregando {pending.kind === 'management' ? 'Relatório Gerencial' : 'Relatório de Escalados'}...
+            Carregando{' '}
+            {pending.kind === 'management'
+              ? 'Relatório Gerencial'
+              : pending.kind === 'unscheduled'
+                ? 'Relatório de Não Escalados'
+                : 'Relatório de Escalados'}
+            ...
           </div>
         </div>
       )}
@@ -136,6 +162,17 @@ export default function ReportLauncherProvider({
           monthName={activeLabel}
           year={activeYear}
           onClose={() => setScheduledData(null)}
+        />
+      )}
+
+      {unscheduledData && (
+        <UnscheduledStaffReport
+          data={unscheduledData}
+          monthName={getDefaultMonthLabel(unscheduledData.month, unscheduledData.year)}
+          year={unscheduledData.year}
+          onClose={() => setUnscheduledData(null)}
+          onChangePeriod={(m, y) => openReport('unscheduled', m, y)}
+          loadingPeriod={pending?.kind === 'unscheduled'}
         />
       )}
     </ReportLauncherContext.Provider>
@@ -230,9 +267,9 @@ export function DashboardReportButton({
       {loading ? (
         <Loader2 size={16} className="animate-spin" />
       ) : (
-        kind === 'management' ? <FileBarChart size={16} /> : <FileSpreadsheet size={16} />
+        kind === 'management' ? <FileBarChart size={16} /> : kind === 'unscheduled' ? <UserX size={16} /> : <FileSpreadsheet size={16} />
       )}
-      {kind === 'management' ? 'Relatório Gerencial' : 'Relatório de Escalados'}
+      {kind === 'management' ? 'Relatório Gerencial' : kind === 'unscheduled' ? 'Não Escalados' : 'Relatório de Escalados'}
     </a>
   )
 }

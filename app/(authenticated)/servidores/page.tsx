@@ -6,7 +6,11 @@ import { getCurrentPortalConfig, getCurrentSessionUser } from '@/lib/portal-sess
 
 export const dynamic = 'force-dynamic'
 
-export default async function ServidoresPage() {
+export default async function ServidoresPage({
+  searchParams,
+}: {
+  searchParams?: { edit?: string }
+}) {
   const portalConfig = getCurrentPortalConfig()
   const user = getCurrentSessionUser()
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'COORDENACAO_GERAL' || user?.cpf === '02170025367'
@@ -26,7 +30,7 @@ export default async function ServidoresPage() {
         portal={portalConfig.key === 'samu' ? 'samu' : 'hma'}
       />
       <div className="w-full px-4 md:px-8 py-6">
-        <NurseList nurses={nurses} sections={sections} />
+        <NurseList nurses={nurses} sections={sections} initialEditNurseId={searchParams?.edit} />
       </div>
     </div>
   )

@@ -322,9 +322,29 @@ const SectorHistoryCell = memo(function SectorHistoryCell({ nurseId, nurseName, 
   )
 })
 
-export default function NurseList({ nurses, sections }: { nurses: any[], sections: any[] }) {
+export default function NurseList({
+  nurses,
+  sections,
+  initialEditNurseId,
+}: {
+  nurses: any[]
+  sections: any[]
+  initialEditNurseId?: string
+}) {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [nurseToEdit, setNurseToEdit] = useState<any | null>(null)
+  const [handledInitialEdit, setHandledInitialEdit] = useState(false)
+
+  useEffect(() => {
+    if (!initialEditNurseId || handledInitialEdit) return
+    const target = nurses.find((n: any) => String(n?.id) === String(initialEditNurseId))
+    if (target) {
+      setNurseToEdit(target)
+      setIsModalOpen(true)
+      setNameFilter(String(target.name || ''))
+      setHandledInitialEdit(true)
+    }
+  }, [initialEditNurseId, handledInitialEdit, nurses])
   const [loadingId, setLoadingId] = useState<string | null>(null)
   const [roleFilter, setRoleFilter] = useState<string>('ALL')
   const [vinculoFilter, setVinculoFilter] = useState<string>('ALL')
