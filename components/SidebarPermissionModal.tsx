@@ -150,7 +150,9 @@ function PermissionRowCard({
   onRemoveUser,
   isReport = false,
 }: PermissionRowCardProps) {
-  const activeLevelDef = LEVELS.find(l => l.id === level) || LEVELS[2]
+  const isOwnerLockedItem = id === 'permissoes_menu'
+  const effectiveLevel: MenuAccessLevel = isOwnerLockedItem ? 'SELECTED_USERS' : level
+  const activeLevelDef = LEVELS.find(l => l.id === effectiveLevel) || LEVELS[2]
 
   return (
     <div className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] hover:border-blue-300/90 hover:shadow-[0_8px_24px_rgba(23,47,117,0.07)] transition-all duration-200 flex flex-col gap-3.5">
@@ -162,7 +164,9 @@ function PermissionRowCard({
             style={{
               backgroundImage: isReport
                 ? 'linear-gradient(135deg, #0369a1 0%, #2563eb 100%)'
-                : 'linear-gradient(135deg, #172f75 0%, #2563eb 100%)',
+                : isOwnerLockedItem
+                  ? 'linear-gradient(135deg, #059669 0%, #0d9488 100%)'
+                  : 'linear-gradient(135deg, #172f75 0%, #2563eb 100%)',
             }}
           >
             <Icon size={19} strokeWidth={2.2} />
@@ -177,49 +181,60 @@ function PermissionRowCard({
                   Relatório
                 </span>
               )}
+              {isOwnerLockedItem && (
+                <span className="text-[9.5px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                  Acesso Exclusivo
+                </span>
+              )}
             </div>
             <p className="text-xs font-medium text-slate-500 mt-0.5 truncate">
-              {ITEM_DESCRIPTIONS[id] || 'Permissão de acesso no menu lateral'}
+              {isOwnerLockedItem
+                ? 'Somente Fernando Augusto Silva Rodrigues + pessoas escolhidas abaixo'
+                : (ITEM_DESCRIPTIONS[id] || 'Permissão de acesso no menu lateral')}
             </p>
           </div>
         </div>
 
         <span className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-bold border ${activeLevelDef.badgeClass}`}>
           <span className={`h-1.5 w-1.5 rounded-full ${activeLevelDef.dotColor}`} />
-          {activeLevelDef.shortLabel}
-          {level === 'SELECTED_USERS' && ` (${selectedIds.length})`}
+          {isOwnerLockedItem ? `Fernando + ${selectedIds.length}` : activeLevelDef.shortLabel}
+          {!isOwnerLockedItem && effectiveLevel === 'SELECTED_USERS' && ` (${selectedIds.length})`}
         </span>
       </div>
 
-      {/* Seletor segmentado limpo de 4 opções */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-slate-100/90 border border-slate-200/70">
-        {LEVELS.map((lvl) => {
-          const isActive = level === lvl.id
-          return (
-            <button
-              key={lvl.id}
-              type="button"
-              onClick={() => onChange(lvl.id)}
-              className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-[11.5px] font-bold transition-all duration-150 ${
-                isActive
-                  ? lvl.activePill
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-              }`}
-              title={lvl.label}
-            >
-              <lvl.Icon size={13.5} strokeWidth={2.4} className="shrink-0" />
-              <span className="truncate">{lvl.shortLabel}</span>
-            </button>
-          )
-        })}
-      </div>
+      {/* Seletor segmentado limpo de 4 opções (oculto quando exclusivo Fernando + Selecionados) */}
+      {!isOwnerLockedItem && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-slate-100/90 border border-slate-200/70">
+          {LEVELS.map((lvl) => {
+            const isActive = effectiveLevel === lvl.id
+            return (
+              <button
+                key={lvl.id}
+                type="button"
+                onClick={() => onChange(lvl.id)}
+                className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-[11.5px] font-bold transition-all duration-150 ${
+                  isActive
+                    ? lvl.activePill
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                }`}
+                title={lvl.label}
+              >
+                <lvl.Icon size={13.5} strokeWidth={2.4} className="shrink-0" />
+                <span className="truncate">{lvl.shortLabel}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
 
-      {/* Painel de pessoas selecionadas (aparece apenas quando 4ª opção ativa) */}
-      {level === 'SELECTED_USERS' && (
+      {/* Painel de pessoas selecionadas (aparece quando 4ª opção ativa ou item exclusivo) */}
+      {effectiveLevel === 'SELECTED_USERS' && (
         <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11.5px] font-extrabold text-emerald-900">
-              Pessoas autorizadas ({selectedIds.length})
+              {isOwnerLockedItem
+                ? `Fernando Augusto Silva Rodrigues + ${selectedIds.length} convidado(s)`
+                : `Pessoas autorizadas (${selectedIds.length})`}
             </span>
             <button
               type="button"
@@ -233,7 +248,9 @@ function PermissionRowCard({
 
           {selectedIds.length === 0 ? (
             <p className="text-[11px] font-medium text-amber-800 bg-amber-50/90 border border-amber-200/70 rounded-lg px-2.5 py-1.5">
-              Nenhuma pessoa selecionada — apenas Coordenação Geral verá este item.
+              {isOwnerLockedItem
+                ? 'Apenas Fernando Augusto Silva Rodrigues vê "Permissões do Menu". Clique em Selecionar pessoas para liberar para mais alguém.'
+                : 'Nenhuma pessoa selecionada — apenas Coordenação Geral verá este item.'}
             </p>
           ) : (
             <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-0.5 custom-scrollbar">

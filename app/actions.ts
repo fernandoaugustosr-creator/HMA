@@ -7674,18 +7674,55 @@ function _sanitizeSidebarPermissions(raw: any): SidebarMenuPermissions {
     }
   }
 
+  // Regra exclusiva: Permissões do Menu Lateral sempre opera em modo SELECTED_USERS
+  // (somente Fernando Augusto Silva Rodrigues + pessoas selecionadas na lista)
+  base.items.permissoes_menu = 'SELECTED_USERS'
+
   base.updatedAt = typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined
   base.updatedBy = typeof raw.updatedBy === 'string' ? raw.updatedBy : undefined
 
   return base
 }
 
+const MASTER_PERMISSIONS_OWNER_CPF = '02170025367'
+
+function _isMasterPermissionsOwner(user: any): boolean {
+  if (!user || typeof user !== 'object') return false
+  const cleanCpf = String(user.cpf || '').replace(/\D/g, '')
+  if (cleanCpf === MASTER_PERMISSIONS_OWNER_CPF) return true
+  const normName = String(user.name || '')
+    .trim()
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+  return normName === 'FERNANDO AUGUSTO SILVA RODRIGUES'
+}
+
+function _isUserInAllowedList(userId: string, cleanCpf: string, allowedUserIds?: string[]): boolean {
+  if (!Array.isArray(allowedUserIds) || allowedUserIds.length === 0) return false
+  return allowedUserIds.some((entry) => {
+    const cleanEntry = String(entry || '').trim()
+    if (!cleanEntry) return false
+    if (userId && cleanEntry === userId) return true
+    const digits = cleanEntry.replace(/\D/g, '')
+    if (cleanCpf && digits.length >= 6 && digits === cleanCpf) return true
+    return false
+  })
+}
+
+async function _canManageSidebarPermissions(user?: any, loadedPerms?: SidebarMenuPermissions): Promise<boolean> {
+  const current = user ?? getCurrentSessionUser()
+  if (!current) return false
+  if (_isMasterPermissionsOwner(current)) return true
+  const perms = loadedPerms ?? (await getSidebarPermissions())
+  const userId = String(current.id || '').trim()
+  const cleanCpf = String(current.cpf || '').replace(/\D/g, '')
+  return _isUserInAllowedList(userId, cleanCpf, perms.selectedUsers?.items?.permissoes_menu)
+}
+
 export async function getUsersForPermissionsPicker(): Promise<{ id: string; name: string; cpf: string; role: string }[]> {
-  try {
-    await checkAdmin()
-  } catch (_) {
-    return []
-  }
+  const allowed = await _canManageSidebarPermissions()
+  if (!allowed) return []
 
   if (isLocalMode()) {
     const db = readDb()
@@ -7793,10 +7830,9 @@ export async function getSidebarPermissions(): Promise<SidebarMenuPermissions> {
 }
 
 export async function saveSidebarPermissions(next: SidebarMenuPermissions) {
-  try {
-    await checkAdmin()
-  } catch (e) {
-    return { success: false, message: 'Acesso negado. Somente Coordenação Geral pode configurar permissões do menu lateral.' }
+  const canManage = await _canManageSidebarPermissions()
+  if (!canManage) {
+    return { success: false, message: 'Acesso negado. Somente Fernando Augusto Silva Rodrigues e pessoas autorizadas podem configurar permissões do menu lateral.' }
   }
 
   if (!next || !next.items || !next.reports) {
@@ -7883,16 +7919,17 @@ function _checkLevel(
 }
 
 export async function evaluateSidebarPermissionsForCurrentUser(): Promise<SidebarPermissionEvaluation> {
+  let userObj: any = null
   let userId = ''
   let cpf = ''
   let role = ''
   try {
     const c = cookies().get('session_user')
     if (c) {
-      const u = JSON.parse(c.value)
-      userId = String(u.id || '').trim()
-      cpf = String(u.cpf || '').replace(/\D/g, '')
-      role = String(u.role || '').toUpperCase()
+      userObj = JSON.parse(c.value)
+      userId = String(userObj.id || '').trim()
+      cpf = String(userObj.cpf || '').replace(/\D/g, '')
+      role = String(userObj.role || '').toUpperCase()
     }
   } catch (_) { /* noop */ }
 
@@ -7909,6 +7946,13 @@ export async function evaluateSidebarPermissionsForCurrentUser(): Promise<Sideba
 
   const itemsRes = {} as SidebarPermissionEvaluation['items']
   for (const itemDef of SIDEBAR_MENU_ITEMS) {
+    if (itemDef.id === 'permissoes_menu') {
+      // Exclusivo: Fernando Augusto Silva Rodrigues + pessoas explicitamente selecionadas na lista
+      itemsRes.permissoes_menu =
+        _isMasterPermissionsOwner(userObj) ||
+        _isUserInAllowedList(userId, cleanCpf, perms.selectedUsers?.items?.permissoes_menu)
+      continue
+    }
     const level = perms.items[itemDef.id] || DEFAULT_SIDEBAR_PERMISSIONS.items[itemDef.id]
     const allowed = perms.selectedUsers?.items?.[itemDef.id]
     itemsRes[itemDef.id] = _checkLevel(level, ctx, allowed)

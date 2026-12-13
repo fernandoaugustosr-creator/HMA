@@ -64,6 +64,7 @@ export default async function AuthenticatedLayout({
     const isCoordenadorSetor = role === 'COORDENADOR'
     menuPerms = Object.fromEntries(
       (SIDEBAR_MENU_ITEMS as unknown as { id: SidebarMenuItemId; defaultLevel: string }[]).map(item => {
+        if (item.id === 'permissoes_menu') return [item.id, cpf === '02170025367']
         const level = item.defaultLevel
         let visible = true
         if (level === 'COORD_GERAL_ONLY' || level === 'SELECTED_USERS') visible = !!isAdmin
