@@ -269,12 +269,7 @@ export default function Sidebar({
       <div className={`flex md:!hidden ${theme.bgSidebar} border-b ${theme.divider} p-3 sticky top-0 z-30 justify-between items-start shadow-sm w-full bg-white`}>
         <div className="flex flex-col items-start gap-1.5 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            {/* LOGO (fundo branco limpo) */}
-            <div
-              className="h-11 w-11 rounded-xl flex items-center justify-center shrink-0 bg-white border border-slate-200/70 shadow-[0_2px_8px_rgba(15,23,42,0.06)]"
-            >
-              <Image src={portalLogo} alt={`${portalLabel} Logo`} width={44} height={44} className="h-8 w-8 object-contain" />
-            </div>
+            <Image src={portalLogo} alt={`${portalLabel} Logo`} width={319} height={103} className="w-20 h-auto object-contain shrink-0" priority />
           </div>
           {!isSamuPortal && (
             <p className="text-[10.5px] font-black tracking-tight text-blue-900 leading-tight pl-0.5">
@@ -306,16 +301,12 @@ export default function Sidebar({
             onClick={() => setIsMobileMenuOpen(false)}
           />
           <div className={`relative flex flex-col w-72 max-w-[85vw] h-full bg-white shadow-2xl transform transition-transform duration-300 ease-out border-r ${theme.divider}`}>
-            {/* Header (LOGO ESQUERDA + TEXTO ABAIXO / FECHAR DIREITA) */}
-            <div className={`flex items-start justify-between p-4 border-b ${theme.divider} bg-white gap-2`}>
-              <div className="flex flex-col items-start gap-2 min-w-0 shrink-0">
-                <div
-                  className="h-12 w-12 rounded-xl flex items-center justify-center shrink-0 bg-white border border-slate-200/70 shadow-[0_2px_10px_rgba(15,23,42,0.07)]"
-                >
-                  <Image src={portalLogo} alt={`${portalLabel} Logo`} width={48} height={48} className="h-8 w-8 object-contain" />
-                </div>
+            {/* Header (LOGO + TEXTO CENTRALIZADOS / FECHAR DIREITA) */}
+            <div className={`relative flex items-center justify-center px-4 pt-10 pb-6 border-b ${theme.divider} bg-white`}>
+              <div className="flex flex-col items-center text-center gap-2.5 min-w-0">
+                <Image src={portalLogo} alt={`${portalLabel} Logo`} width={319} height={103} className="w-40 h-auto object-contain shrink-0" priority />
                 {!isSamuPortal && (
-                  <p className="text-[10.5px] font-black tracking-tight text-blue-900 leading-tight pl-0.5">
+                  <p className="text-[11px] font-black tracking-tight text-blue-900 leading-tight text-center">
                     Hospital Municipal
                     <br />
                     de Açailândia
@@ -325,7 +316,7 @@ export default function Sidebar({
               <button
                 type="button"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="p-2 h-10 w-10 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200/60 bg-white shadow-sm"
+                className="absolute right-3 top-3 p-2 h-9 w-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200/60 bg-white shadow-sm"
                 aria-label="Fechar menu"
               >
                 <svg className="w-5 h-5" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -488,47 +479,39 @@ export default function Sidebar({
       {/* ============================================================ */}
       <div className={`hidden md:flex flex-col ${isCollapsed ? 'w-[84px]' : 'w-[272px]'} h-full ${theme.bgSidebar} border-r ${theme.divider} sticky top-0 z-40 pointer-events-auto transition-all duration-300 ease-out`}>
         {/* Header com LOGO + TEXTO ABAIXO + botão colapsar */}
-        <div className={`relative px-4 pt-5 pb-4 bg-white border-b ${theme.divider}`}>
+        <div className={`relative px-4 ${isCollapsed ? 'pt-5 pb-4' : 'pt-11 pb-6'} bg-white border-b ${theme.divider}`}>
           {!isCollapsed ? (
-            <div className="flex items-start justify-between gap-2">
-              {/* LOGO + TEXTO */}
-              <div className="relative z-10 shrink-0 flex flex-col items-start gap-2">
-                <div
-                  className="h-14 w-14 rounded-2xl flex items-center justify-center bg-white border border-slate-200/70 shadow-[0_3px_10px_rgba(15,23,42,0.07)]"
-                >
-                  <Image src={portalLogo} alt={`${portalLabel} Logo`} width={56} height={56} className="h-10 w-10 object-contain" />
-                </div>
+            <div className="flex items-center justify-center">
+              {/* LOGO + TEXTO CENTRALIZADOS */}
+              <div className="relative z-10 flex flex-col items-center text-center gap-2.5">
+                <Image src={portalLogo} alt={`${portalLabel} Logo`} width={319} height={103} className="w-44 h-auto object-contain" priority />
                 {!isSamuPortal && (
-                  <div className="leading-tight pl-0.5">
-                    <p className="text-[11px] font-black tracking-tight text-blue-900">
+                  <div className="leading-tight text-center">
+                    <p className="text-[11.5px] font-black tracking-tight text-blue-900">
                       Hospital Municipal
                     </p>
-                    <p className="text-[11px] font-black tracking-tight text-blue-700">
+                    <p className="text-[11.5px] font-black tracking-tight text-blue-700">
                       de Açailândia
                     </p>
                   </div>
                 )}
               </div>
 
-              {/* BOTÃO RECOLHER — sempre aparece no expandido */}
+              {/* BOTÃO RECOLHER — fixado no canto superior direito */}
               <button
                 type="button"
                 onClick={() => setIsCollapsed(true)}
-                className="relative z-10 p-2.5 h-10 w-10 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-90 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200/70 bg-white shadow-sm"
+                className="absolute right-3 top-3 z-10 p-1.5 h-8 w-8 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-90 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200/70 bg-white shadow-sm"
                 title="Recolher menu"
                 aria-label="Recolher menu"
               >
-                <ChevronLeft size={19} strokeWidth={2.3} />
+                <ChevronLeft size={17} strokeWidth={2.3} />
               </button>
             </div>
           ) : (
             // === COLAPSADO: centraliza logo, texto minúsculo, botão expandir ABAIXO ===
             <div className="flex flex-col items-center justify-start gap-2.5">
-              <div
-                className="h-12 w-12 rounded-2xl flex items-center justify-center bg-white border border-slate-200/70 shadow-[0_3px_10px_rgba(15,23,42,0.07)] shrink-0"
-              >
-                <Image src={portalLogo} alt={`${portalLabel} Logo`} width={48} height={48} className="h-8 w-8 object-contain" />
-              </div>
+              <Image src={portalLogo} alt={`${portalLabel} Logo`} width={319} height={103} className="w-12 h-auto object-contain shrink-0" priority />
               {!isSamuPortal && (
                 <p className="text-[8.5px] font-black tracking-tight text-blue-800 leading-[1.05] text-center">
                   Hospital
