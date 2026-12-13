@@ -3,6 +3,7 @@ import { getSwapRequests } from '@/app/swap-actions'
 import { redirect } from 'next/navigation'
 import { getCurrentPortalConfig } from '@/lib/portal-session'
 import SwapSection from '@/components/SwapSection'
+import PageBanner from '@/components/PageBanner'
 
 export default async function TrocasPage() {
   const portalConfig = getCurrentPortalConfig()
@@ -18,8 +19,14 @@ export default async function TrocasPage() {
   const isAdmin = user.role === 'ADMIN' || user.role === 'COORDENACAO_GERAL' || user.cpf === '02170025367'
 
   return (
-    <div className="w-full p-4 h-[calc(100vh-theme(spacing.20))]">
-      <div className="h-full">
+    <div className="w-full">
+      <PageBanner
+        eyebrow="PERMUTAS"
+        title="Permutas e Trocas"
+        subtitle="Solicite, acompanhe e gerencie trocas de plantões."
+        portal={portalConfig.key === 'samu' ? 'samu' : 'hma'}
+      />
+      <div className="w-full px-4 md:px-8 py-6">
         <SwapSection 
           swaps={swaps} 
           nurses={nurses} 

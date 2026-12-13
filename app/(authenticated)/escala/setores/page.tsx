@@ -6,6 +6,7 @@
  import { getMonthlyScheduleData, getAllUnitNumbers, saveUnitNumber } from '@/app/actions'
  import { addUnit, updateUnit, deleteUnit } from '@/app/unit-actions'
  import { Save, Pencil, Trash2, Plus } from 'lucide-react'
+ import PageBanner from '@/components/PageBanner'
  
  export default function SetoresPage() {
    const [units, setUnits] = useState<{ id: string; title: string }[]>([])
@@ -123,11 +124,13 @@
    })
  
    return (
-     <div className="max-w-3xl mx-auto">
-       <div className="mb-6">
-         <h1 className="text-2xl font-bold text-gray-800">Cadastro de Setores</h1>
-         <p className="text-gray-600">Gerencie os setores e suas numerações.</p>
-       </div>
+     <div className="w-full">
+       <PageBanner
+         eyebrow="ESCALAS • SETORES"
+         title="Cadastro de Setores"
+         subtitle="Gerencie os setores e suas numerações."
+       />
+       <div className="max-w-3xl mx-auto px-4 md:px-6 py-6">
  
        <div className="bg-white rounded border p-4 mb-6">
          <h2 className="font-semibold mb-3 text-gray-800 flex items-center gap-2">
@@ -228,6 +231,7 @@
              </div>
            </div>
          ))}
+       </div>
        </div>
      </div>
    )

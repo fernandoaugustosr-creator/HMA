@@ -3094,16 +3094,8 @@ export default function Schedule({
           </div>
         </div>
       )}
-      <div className="w-full flex items-center justify-between mb-2 px-2 print:mb-4 print:px-0">
+      <div className="w-full flex items-center justify-between pt-3 mb-3 px-4 print:pt-0 print:mb-4 print:px-0">
         <div className="flex items-center gap-4">
-          <Image 
-            src={logoPrefeitura} 
-            alt="Prefeitura de Açailândia" 
-            width={140} 
-            height={48} 
-            className="h-12 w-auto object-contain print:h-16"
-            priority
-          />
           <Image 
             src={portalBrand.secondaryLogo} 
             alt={portalBrand.secondaryLogoAlt} 
@@ -3128,7 +3120,15 @@ export default function Schedule({
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
+          <Image 
+            src={logoPrefeitura} 
+            alt="Secretaria Municipal de Saúde - Prefeitura de Açailândia" 
+            width={140} 
+            height={48} 
+            className="h-11 w-auto object-contain print:h-16"
+            priority
+          />
           <div className="print-header-number flex items-center justify-center w-10 h-10 bg-gray-800 text-white font-bold rounded leading-none text-sm print:w-[72px] print:h-[72px] print:text-[30px] print:rounded-xl print:bg-[#1f2933] print:text-white print:border-4 print:border-black print:mt-1 print:mb-2">
             {((selectedUnitId && unitNumbersMap[selectedUnitId]) || unitNumber || headerPage) || '1'}
           </div>

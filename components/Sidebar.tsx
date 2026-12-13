@@ -72,15 +72,15 @@ export default function Sidebar({
         divider: 'border-red-100/60',
       }
     : {
-        bgSidebar: 'bg-gradient-to-b from-white via-white to-[#eff6ff]/60',
-        topGradient: `linear-gradient(135deg, ${HMA_BLUE_DEEP} 0%, ${HMA_BLUE_PRIMARY} 55%, ${HMA_BLUE_SOFT} 100%)`,
+        bgSidebar: 'bg-gradient-to-b from-white via-white to-blue-50/45',
+        topGradient: `linear-gradient(95deg, #172f75 0%, #1d4ed8 45%, #2563eb 75%, #0284c7 100%)`,
         active: {
-          box: `shadow-[0_4px_14px_rgba(37,99,235,0.14)] border border-blue-200/70`,
-          bgActive: `linear-gradient(110deg, ${HMA_BLUE_PALE} 0%, #ffffff 35%, #eff6ff 100%)`,
+          box: `shadow-[0_4px_14px_rgba(29,78,216,0.12)] border border-blue-200/80`,
+          bgActive: `linear-gradient(110deg, #eff6ff 0%, #ffffff 42%, #f0f9ff 100%)`,
           text: 'text-blue-900',
-          iconBox: `shadow-[0_3px_10px_rgba(37,99,235,0.25)] text-white`,
-          iconBg: `linear-gradient(135deg, ${HMA_BLUE_DEEP} 0%, ${HMA_BLUE_PRIMARY} 55%, ${HMA_BLUE_SOFT} 100%)`,
-          accentBar: `from-[${HMA_BLUE_DEEP}] via-[${HMA_BLUE_PRIMARY}] to-[${HMA_BLUE_SOFT}]`,
+          iconBox: `shadow-[0_3px_10px_rgba(29,78,216,0.28)] text-white`,
+          iconBg: `linear-gradient(135deg, #172f75 0%, #1d4ed8 55%, #0284c7 100%)`,
+          accentBar: `from-[#172f75] via-[#2563eb] to-[#0284c7]`,
         },
         hover: {
           box: 'hover:bg-slate-100/70 text-slate-600 hover:text-slate-800',
@@ -479,11 +479,11 @@ export default function Sidebar({
       {/* ============================================================ */}
       <div className={`hidden md:flex flex-col ${isCollapsed ? 'w-[84px]' : 'w-[272px]'} h-full ${theme.bgSidebar} border-r ${theme.divider} sticky top-0 z-40 pointer-events-auto transition-all duration-300 ease-out`}>
         {/* Header com LOGO + TEXTO ABAIXO + botão colapsar */}
-        <div className={`relative px-4 ${isCollapsed ? 'pt-5 pb-4' : 'pt-11 pb-6'} bg-white border-b ${theme.divider}`}>
+        <div className={`relative px-4 ${isCollapsed ? 'pt-5 pb-4' : 'min-h-[136px] flex items-center justify-center pt-7 pb-4'} bg-white border-b ${theme.divider}`}>
           {!isCollapsed ? (
-            <div className="flex items-center justify-center">
+            <div className="flex items-center justify-center w-full">
               {/* LOGO + TEXTO CENTRALIZADOS */}
-              <div className="relative z-10 flex flex-col items-center text-center gap-2.5">
+              <div className="relative z-10 flex flex-col items-center text-center gap-2">
                 <Image src={portalLogo} alt={`${portalLabel} Logo`} width={319} height={103} className="w-44 h-auto object-contain" priority />
                 {!isSamuPortal && (
                   <div className="leading-tight text-center">
@@ -501,7 +501,7 @@ export default function Sidebar({
               <button
                 type="button"
                 onClick={() => setIsCollapsed(true)}
-                className="absolute right-3 top-3 z-10 p-1.5 h-8 w-8 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-90 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200/70 bg-white shadow-sm"
+                className="absolute right-3 top-3 z-10 p-1.5 h-8 w-8 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-90 hover:bg-blue-50 text-slate-500 hover:text-blue-800 border border-slate-200/70 bg-white shadow-sm"
                 title="Recolher menu"
                 aria-label="Recolher menu"
               >
@@ -537,9 +537,9 @@ export default function Sidebar({
         </div>
 
         {/* Barra gradiente topo */}
-        <div className={`${isCollapsed ? 'px-4' : 'px-5'} mb-4`}>
+        <div className={`${isCollapsed ? 'px-4' : 'px-5'} mt-3 mb-3`}>
           <div
-            className="h-1.5 w-full rounded-full shadow-inner opacity-90"
+            className="h-1 w-full rounded-full opacity-90"
             style={{ backgroundImage: theme.topGradient }}
           />
         </div>

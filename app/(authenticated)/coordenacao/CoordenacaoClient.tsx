@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useFormState } from 'react-dom'
 import AbsenceSettings from './AbsenceSettings'
+import PageBanner from '@/components/PageBanner'
 import {
   registerAbsence,
   requestPayment,
@@ -172,7 +173,7 @@ export default function CoordenacaoClient({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="w-full">
       {showAbsenceSettings && absenceSettings && (
         <AbsenceSettings
           initialViewRoles={absenceSettings.view_roles}
@@ -180,33 +181,33 @@ export default function CoordenacaoClient({
           onClose={() => setShowAbsenceSettings(false)}
         />
       )}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-2xl font-bold text-gray-800">
-          Painel do Coordenador {sectionTitle ? `- ${sectionTitle}` : ''}
-        </h1>
-        {isDirector && (
-          <div className="flex flex-col items-start sm:items-end gap-1">
-            <button
-              type="button"
-              onClick={handleToggleSameDaySwap}
-              disabled={swapToggleLoading}
-              className={`px-4 py-2 text-sm font-medium rounded-md border ${
-                sameDayEnabled
-                  ? 'bg-green-600 text-white border-green-600 hover:bg-green-700'
-                  : 'bg-white text-gray-800 border-gray-300 hover:bg-gray-50'
-              } disabled:opacity-50`}
-            >
-              {sameDayEnabled ? 'Desativar permuta no mesmo dia' : 'Ativar permuta no mesmo dia'}
-            </button>
-            <p className="text-xs text-gray-500 max-w-xs text-left sm:text-right">
-              Apenas Direção de Enfermagem. Controla se os servidores podem solicitar permuta no mesmo dia do plantão.
-            </p>
-            {swapToggleError && (
-              <p className="text-xs text-red-600">{swapToggleError}</p>
-            )}
-          </div>
-        )}
-      </div>
+      <PageBanner
+        eyebrow="COORDENAÇÃO"
+        title={`Painel do Coordenador${sectionTitle ? ` — ${sectionTitle}` : ''}`}
+        subtitle="Gerencie faltas, solicitações de pagamentos e demandas da coordenação."
+        rightSlot={
+          isDirector ? (
+            <div className="flex flex-col items-start sm:items-end gap-1">
+              <button
+                type="button"
+                onClick={handleToggleSameDaySwap}
+                disabled={swapToggleLoading}
+                className={`px-4 py-2 text-xs md:text-sm font-bold rounded-xl border transition-all shadow-sm ${
+                  sameDayEnabled
+                    ? 'bg-emerald-500 text-white border-emerald-400 hover:bg-emerald-600'
+                    : 'bg-white text-blue-900 border-white/80 hover:bg-blue-50'
+                } disabled:opacity-50`}
+              >
+                {sameDayEnabled ? 'Desativar permuta no mesmo dia' : 'Ativar permuta no mesmo dia'}
+              </button>
+              {swapToggleError && (
+                <p className="text-xs text-red-200">{swapToggleError}</p>
+              )}
+            </div>
+          ) : undefined
+        }
+      />
+      <div className="w-full px-4 md:px-8 py-6 space-y-6">
       
       <div className="bg-white shadow rounded-lg p-6">
         {activeTab === 'falta' && canEditAbsence && (
@@ -538,7 +539,7 @@ export default function CoordenacaoClient({
           )}
         </div>
       )}
-
+      </div>
     </div>
   )
 }

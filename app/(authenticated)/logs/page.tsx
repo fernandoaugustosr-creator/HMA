@@ -18,7 +18,7 @@ export default async function LogsPage() {
   const loginLogs = res.success && Array.isArray(res.logs) ? res.logs : []
 
   return (
-    <div className="w-full p-4 py-8">
+    <div className="w-full">
       <LogsClient loginLogs={loginLogs} isDirector={isDirector} />
     </div>
   )

@@ -151,6 +151,11 @@ html, body {
   .print-schedule-root .mb-8 {
     margin-bottom: 2mm !important;
   }
+
+  .batch-print-page-break {
+    page-break-after: always !important;
+    break-after: page !important;
+  }
 }
 
 /* Custom Scrollbar for Sidebar */

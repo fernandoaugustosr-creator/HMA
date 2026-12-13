@@ -178,19 +178,19 @@ export default function AdminDailySchedule() {
     }
 
     return (
-        <div className="bg-white/90 backdrop-blur shadow-sm rounded-3xl border border-slate-200/70 flex flex-col h-full overflow-hidden">
-            <div className="p-6 border-b border-gray-100 bg-gray-50/30">
+        <div className="bg-white/95 backdrop-blur shadow-[0_4px_20px_rgba(15,23,42,0.04)] rounded-3xl border border-slate-200/80 flex flex-col h-full overflow-hidden">
+            <div className="p-6 border-b border-slate-100 bg-gradient-to-r from-white via-white to-blue-50/35">
                 <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-                    <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="p-2 bg-indigo-50 rounded-lg text-indigo-600">
+                        <div className="p-2.5 bg-gradient-to-br from-[#172f75] to-[#2563eb] rounded-xl text-white shadow-sm">
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                             </svg>
                         </div>
                         <div>
-                            <h2 className="text-lg font-bold text-gray-800 leading-tight">Plantões do Dia</h2>
-                            <p className="text-xs text-gray-500">Visão geral dos profissionais escalados</p>
+                            <h2 className="text-lg font-extrabold text-slate-900 leading-tight tracking-tight">Plantões do Dia</h2>
+                            <p className="text-xs text-slate-500 font-medium">Visão geral dos profissionais escalados</p>
                         </div>
                       </div>
 
@@ -198,7 +198,7 @@ export default function AdminDailySchedule() {
                         <select
                             value={selectedUnitId}
                             onChange={(e) => setSelectedUnitId(e.target.value)}
-                            className="w-full md:w-[360px] pl-3 pr-8 py-2 border border-gray-200 rounded-lg text-sm bg-white text-gray-700 focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none shadow-sm transition-all hover:border-gray-300"
+                            className="w-full md:w-[360px] pl-3.5 pr-8 py-2.5 border border-slate-200/90 rounded-xl text-sm bg-white text-slate-700 font-semibold focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 outline-none shadow-sm transition-all hover:border-blue-300"
                         >
                             <option value="">Selecione um setor</option>
                             {sortedUnits.map(u => (
@@ -209,23 +209,23 @@ export default function AdminDailySchedule() {
                       </div>
                     </div>
                     
-                    <div className="flex items-center gap-3">
-                    <div className="flex bg-gray-100 p-1 rounded-lg">
+                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex bg-slate-100/90 p-1 rounded-xl border border-slate-200/70">
                         <button 
                             onClick={() => setFilterMode('day')}
-                            className={`px-3 py-1.5 text-xs md:text-sm font-medium rounded-md transition-all ${filterMode === 'day' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                            className={`px-3.5 py-1.5 text-xs md:text-sm font-bold rounded-lg transition-all ${filterMode === 'day' ? 'bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
                         >
                             Dia
                         </button>
                         <button 
                             onClick={() => setFilterMode('night')}
-                            className={`px-3 py-1.5 text-xs md:text-sm font-medium rounded-md transition-all ${filterMode === 'night' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                            className={`px-3.5 py-1.5 text-xs md:text-sm font-bold rounded-lg transition-all ${filterMode === 'night' ? 'bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
                         >
                             Noite
                         </button>
                         <button 
                             onClick={() => setFilterMode('all')}
-                            className={`px-3 py-1.5 text-xs md:text-sm font-medium rounded-md transition-all ${filterMode === 'all' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                            className={`px-3.5 py-1.5 text-xs md:text-sm font-bold rounded-lg transition-all ${filterMode === 'all' ? 'bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
                         >
                             Todos
                         </button>
@@ -236,32 +236,32 @@ export default function AdminDailySchedule() {
                             type="date" 
                             value={selectedDate}
                             onChange={(e) => setSelectedDate(e.target.value)}
-                            className="pl-3 pr-2 py-2 border border-gray-200 rounded-lg text-sm bg-white text-gray-700 focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none shadow-sm transition-all hover:border-gray-300"
+                            className="pl-3.5 pr-2.5 py-2 border border-slate-200/90 rounded-xl text-sm bg-white text-slate-700 font-semibold focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 outline-none shadow-sm transition-all hover:border-blue-300"
                         />
                     </div>
                 </div>
             </div>
             </div>
             
-            <div className="flex-1 overflow-y-auto max-h-[500px] p-6 bg-gray-50/50 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto max-h-[500px] p-6 bg-slate-50/60 custom-scrollbar">
                 {loading ? (
-                    <div className="flex flex-col items-center justify-center py-12 text-gray-500">
-                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600 mb-3"></div>
+                    <div className="flex flex-col items-center justify-center py-12 text-slate-500">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-3"></div>
                         <span className="text-sm font-medium">Carregando escala...</span>
                     </div>
                 ) : selectedUnitId === '' ? (
-                    <div className="flex flex-col items-center justify-center py-12 text-slate-400 bg-white rounded-3xl border border-dashed border-slate-200">
-                        <svg className="w-12 h-12 mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <div className="flex flex-col items-center justify-center py-12 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200/90">
+                        <svg className="w-12 h-12 mb-3 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7h8M8 12h8m-8 5h5M6 3h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2z" />
                         </svg>
-                        <p className="text-sm font-medium">Selecione um setor para visualizar a escala.</p>
+                        <p className="text-sm font-semibold text-slate-500">Selecione um setor para visualizar a escala.</p>
                     </div>
                 ) : filteredByUnit.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-12 text-slate-400 bg-white rounded-3xl border border-dashed border-slate-200">
-                        <svg className="w-12 h-12 mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <div className="flex flex-col items-center justify-center py-12 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200/90">
+                        <svg className="w-12 h-12 mb-3 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
-                        <p className="text-sm font-medium">Nenhum profissional escalado para este setor nesta data.</p>
+                        <p className="text-sm font-semibold text-slate-500">Nenhum profissional escalado para este setor nesta data.</p>
                     </div>
                 ) : (
                     <div className="space-y-4">
@@ -270,16 +270,16 @@ export default function AdminDailySchedule() {
                             const isOpen = openUnits[unitId] ?? false
                             const count = groupedShifts[unitId]?.length || 0
                             return (
-                                <div key={unitId} className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden transition-all duration-200 hover:shadow-md">
+                                <div key={unitId} className="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden transition-all duration-200 hover:shadow-md hover:border-blue-200">
                                     <button
                                         type="button"
                                         onClick={() => toggleUnit(unitId)}
-                                        className="w-full flex items-center justify-between p-4 bg-white hover:bg-gray-50/80 transition-colors group"
+                                        className="w-full flex items-center justify-between p-4 bg-white hover:bg-blue-50/30 transition-colors group"
                                     >
                                         <div className="flex items-center gap-3">
-                                            <div className={`w-1 h-8 rounded-full ${isOpen ? 'bg-indigo-500' : 'bg-gray-300 group-hover:bg-indigo-400'} transition-colors`}></div>
-                                            <span className="font-semibold text-gray-700 text-sm md:text-base text-left">{title}</span>
-                                            <span className="bg-indigo-50 text-indigo-600 text-xs px-2.5 py-0.5 rounded-full font-medium border border-indigo-100">
+                                            <div className={`w-1 h-8 rounded-full ${isOpen ? 'bg-blue-600' : 'bg-slate-300 group-hover:bg-blue-400'} transition-colors`}></div>
+                                            <span className="font-bold text-slate-800 text-sm md:text-base text-left">{title}</span>
+                                            <span className="bg-blue-50 text-blue-700 text-xs px-2.5 py-0.5 rounded-full font-bold border border-blue-200/70">
                                                 {count}
                                             </span>
                                         </div>

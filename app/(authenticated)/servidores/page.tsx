@@ -1,5 +1,6 @@
 import { getNurses, getSections } from '@/app/actions'
 import NurseList from '@/components/NurseList'
+import PageBanner from '@/components/PageBanner'
 import { redirect } from 'next/navigation'
 import { getCurrentPortalConfig, getCurrentSessionUser } from '@/lib/portal-session'
 
@@ -18,14 +19,15 @@ export default async function ServidoresPage() {
 
   return (
     <div className="w-full">
-      <div className="mb-8 flex justify-between items-center">
-        <div>
-           <h1 className="text-2xl font-bold text-gray-800">Servidores</h1>
-           <p className="text-gray-600">Gerencie a equipe de enfermagem.</p>
-        </div>
+      <PageBanner
+        eyebrow="SERVIDORES"
+        title="Servidores"
+        subtitle="Gerencie a equipe, vínculos e cadastros dos profissionais."
+        portal={portalConfig.key === 'samu' ? 'samu' : 'hma'}
+      />
+      <div className="w-full px-4 md:px-8 py-6">
+        <NurseList nurses={nurses} sections={sections} />
       </div>
-      
-      <NurseList nurses={nurses} sections={sections} />
     </div>
   )
 }

@@ -7,6 +7,7 @@ import AdminDailySchedule from './AdminDailySchedule'
 import PendingSwapsList from './PendingSwapsList'
 import ManagementReportButton from '@/components/ManagementReportButton'
 import ScheduledStaffReportButton from '@/components/ScheduledStaffReportButton'
+import PageBanner from '@/components/PageBanner'
 
 export default async function DashboardPage({
   searchParams,
@@ -141,16 +142,27 @@ export default async function DashboardPage({
   const currentYearValue = now.getFullYear()
   const yearOptions = Array.from({ length: 5 }, (_, index) => currentYearValue - 2 + index)
 
-  return (
-    <div className="w-full px-4 md:px-8 py-8 space-y-6">
-      <div className="max-w-7xl mx-auto space-y-6">
-        <div className="bg-white/85 backdrop-blur rounded-3xl shadow-sm border border-slate-200/70 p-6 font-sans">
-          <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-indigo-600 via-blue-600 to-emerald-500 mb-4" />
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Bem-vindo(a), {user.name}</h1>
-          <p className="text-slate-600 font-semibold uppercase tracking-widest text-xs mt-1">{user.role}</p>
-        </div>
+  const roleLabelMap: Record<string, string> = {
+    COORDENACAO_GERAL: 'Coordenação Geral',
+    ADMIN: 'Administrador',
+    COORDENADOR: 'Coordenador',
+    ENFERMEIRO: 'Enfermeiro(a)',
+    TECNICO: 'Técnico(a) de Enfermagem',
+    MEDICO: 'Médico(a)',
+  }
+  const roleLabel = roleLabelMap[String(user.role || '').toUpperCase()] || user.role || ''
 
-        <AdminDailySchedule />
+  return (
+    <div className="w-full">
+      <PageBanner
+        eyebrow="PAINEL GERAL"
+        title={`Bem-vindo(a), ${user.name}`}
+        subtitle={roleLabel}
+        portal={portalConfig.key === 'samu' ? 'samu' : 'hma'}
+      />
+      <div className="w-full px-4 md:px-8 py-6 space-y-6">
+        <div className="max-w-7xl mx-auto space-y-6">
+          <AdminDailySchedule />
 
       {/* MyShifts (Moved up, Non-Coordinators only) */}
       {user.role !== 'COORDENADOR' && user.role !== 'COORDENACAO_GERAL' && (
@@ -205,23 +217,32 @@ export default async function DashboardPage({
           <PendingSwapsList swaps={swaps} currentUserId={user.id} />
       </div>
 
-      <div className="bg-white/90 backdrop-blur rounded-3xl shadow-sm border border-slate-200/70 p-6 font-sans">
-        <div className="mb-4">
-          <h2 className="text-lg font-semibold text-gray-800 tracking-tight">Aniversariantes do mês</h2>
-          <p className="text-xs text-gray-500 mt-1">Mês selecionado: {monthOptions.find(m => m.value === selectedBirthdayMonth)?.label}</p>
-        </div>
+      <div className="bg-white/95 backdrop-blur rounded-3xl shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-200/80 p-6 font-sans">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 mb-5 border-b border-slate-100">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-gradient-to-br from-[#172f75] to-[#2563eb] rounded-xl text-white shadow-sm shrink-0">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 15.546c-.523 0-1.046.151-1.5.454a2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.701 2.701 0 00-1.5-.454M9 6v2m3-2v2m3-2v2M9 3h.01M12 3h.01M15 3h.01M21 21v-7a2 2 0 00-2-2H5a2 2 0 00-2 2v7h18zm-3-9v-2a2 2 0 00-2-2H8a2 2 0 00-2 2v2h12z" />
+              </svg>
+            </div>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">Aniversariantes do mês</h2>
+                <span className="bg-blue-50 text-blue-700 border border-blue-200/70 text-xs px-2.5 py-0.5 rounded-full font-black">{birthdays.length}</span>
+              </div>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">Mês selecionado: {monthOptions.find(m => m.value === selectedBirthdayMonth)?.label}</p>
+            </div>
+          </div>
 
-        <div className="flex items-center justify-between mb-3">
-          <span className="bg-indigo-100 text-indigo-800 text-xs px-2 py-1 rounded-full font-black">{birthdays.length}</span>
           <form className="flex items-center gap-2">
             <input type="hidden" name="month" value={String(selectedMonth)} />
             <input type="hidden" name="year" value={String(selectedYear)} />
-            <label htmlFor="birthdayMonth" className="text-xs text-gray-600 font-semibold">Mês</label>
+            <label htmlFor="birthdayMonth" className="text-xs text-slate-500 font-bold uppercase tracking-wider">Mês</label>
             <select
               id="birthdayMonth"
               name="birthdayMonth"
               defaultValue={String(selectedBirthdayMonth)}
-              className="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-white text-slate-800 font-bold"
+              className="border border-slate-200/90 rounded-xl px-3.5 py-2 text-xs bg-white text-slate-800 font-bold shadow-sm focus:outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 transition-all"
             >
               {monthOptions.map((m) => (
                 <option key={m.value} value={m.value}>
@@ -231,34 +252,35 @@ export default async function DashboardPage({
             </select>
             <button
               type="submit"
-              className="bg-indigo-600 text-white px-3 py-2 rounded-xl text-xs font-black hover:bg-indigo-700 transition-colors"
+              className="bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] hover:from-[#172f75] hover:to-[#1d4ed8] text-white px-4 py-2 rounded-xl text-xs font-black shadow-sm transition-all active:scale-[0.98]"
             >
               Filtrar
             </button>
           </form>
         </div>
         {birthdays.length === 0 ? (
-          <p className="text-sm text-gray-500">Nenhum aniversariante cadastrado neste mês.</p>
+          <p className="text-sm text-slate-500 py-4 text-center">Nenhum aniversariante cadastrado neste mês.</p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {birthdays.map((b: any) => (
-              <div key={b.id} className="flex items-center gap-3 px-3 py-2 rounded-2xl border border-slate-200 bg-white">
-                <span className="w-9 text-center font-black text-indigo-700">{String(b.day).padStart(2, '0')}</span>
-                <span className="text-sm font-semibold text-gray-900 truncate">{String(b.name || '').split(' ').slice(0, 2).join(' ')}</span>
+              <div key={b.id} className="flex items-center gap-3 px-3 py-2 rounded-2xl border border-slate-200/80 bg-white hover:border-blue-300 hover:bg-blue-50/35 transition-all">
+                <span className="w-9 h-8 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center font-black text-sm text-blue-800 shrink-0">{String(b.day).padStart(2, '0')}</span>
+                <span className="text-sm font-semibold text-slate-800 truncate">{String(b.name || '').split(' ').slice(0, 2).join(' ')}</span>
               </div>
             ))}
           </div>
         )}
-        <div className="text-xs text-gray-400 mt-3">Exibe somente o dia (sem o ano).</div>
+        <div className="text-xs text-slate-400 font-medium mt-4">Exibe somente o dia (sem o ano).</div>
       </div>
 
       {(user.role === 'COORDENADOR' || user.role === 'COORDENACAO_GERAL') && (
-        <div className="space-y-4 font-sans">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <h2 className="text-lg font-semibold text-gray-800 tracking-tight">Cadastros por período</h2>
+        <div className="space-y-5 font-sans">
+          <div className="bg-white/95 backdrop-blur rounded-2xl shadow-sm border border-slate-200/80 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-1.5 h-6 rounded-full bg-gradient-to-b from-[#172f75] to-[#0284c7]" />
+              <h2 className="text-base md:text-lg font-extrabold text-slate-900 tracking-tight">Cadastros por período</h2>
             </div>
-            <form className="flex items-center gap-2 text-sm text-gray-700">
+            <form className="flex items-center gap-2 text-sm text-slate-700">
               <label htmlFor="month" className="sr-only">
                 Mês
               </label>
@@ -266,7 +288,7 @@ export default async function DashboardPage({
                 id="month"
                 name="month"
                 defaultValue={String(selectedMonth)}
-                className="border border-slate-200 rounded-xl px-3 py-2 bg-white text-slate-800 font-black"
+                className="border border-slate-200/90 rounded-xl px-3.5 py-2 bg-white text-slate-800 font-bold text-xs md:text-sm shadow-sm focus:outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500"
               >
                 {monthOptions.map((m) => (
                   <option key={m.value} value={m.value}>
@@ -281,7 +303,7 @@ export default async function DashboardPage({
                 id="year"
                 name="year"
                 defaultValue={String(selectedYear)}
-                className="border border-slate-200 rounded-xl px-3 py-2 bg-white text-slate-800 font-black"
+                className="border border-slate-200/90 rounded-xl px-3.5 py-2 bg-white text-slate-800 font-bold text-xs md:text-sm shadow-sm focus:outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500"
               >
                 {yearOptions.map((yearOption) => (
                   <option key={yearOption} value={yearOption}>
@@ -291,7 +313,7 @@ export default async function DashboardPage({
               </select>
               <button
                 type="submit"
-                className="bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-black hover:bg-indigo-700 transition-colors"
+                className="bg-gradient-to-r from-[#1e3a8a] to-[#2563eb] hover:from-[#172f75] hover:to-[#1d4ed8] text-white px-4 py-2 rounded-xl text-xs md:text-sm font-black shadow-sm transition-all active:scale-[0.98]"
               >
                 Aplicar
               </button>
@@ -299,10 +321,10 @@ export default async function DashboardPage({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white/90 backdrop-blur rounded-3xl shadow-sm border border-slate-200/70 p-6">
+            <div className="bg-white/95 backdrop-blur rounded-3xl shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-200/80 p-6">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold text-gray-800 tracking-tight">Trocas de Plantão</h3>
-                <span className="bg-indigo-100 text-indigo-800 text-xs px-2 py-1 rounded-full font-bold">
+                <h3 className="text-lg font-extrabold text-slate-900 tracking-tight">Trocas de Plantão</h3>
+                <span className="bg-blue-50 text-blue-700 border border-blue-200/70 text-xs px-2.5 py-0.5 rounded-full font-black">
                   {filteredCoordinatorSwaps.length}
                 </span>
               </div>
@@ -532,17 +554,17 @@ export default async function DashboardPage({
             </div>
           </div>
 
-          <div className="bg-white/90 backdrop-blur rounded-3xl shadow-sm border border-slate-200/70 p-6">
-            <h3 className="text-lg font-semibold text-gray-800 tracking-tight mb-4">Relatórios</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="flex items-center gap-3 px-4 py-3 rounded-2xl border border-slate-200 bg-gradient-to-r from-indigo-50 to-white hover:from-indigo-100 hover:to-white transition-colors">
-                <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-indigo-100 flex items-center justify-center">
-                  <svg className="w-5 h-5 text-indigo-700" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <div className="bg-white/95 backdrop-blur rounded-3xl shadow-[0_4px_20px_rgba(15,23,42,0.04)] border border-slate-200/80 p-6">
+            <h3 className="text-lg font-extrabold text-slate-900 tracking-tight mb-4">Relatórios</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl border border-blue-200/70 bg-gradient-to-r from-blue-50/80 to-white hover:from-blue-100/70 hover:to-white transition-all shadow-sm">
+                <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-gradient-to-br from-[#172f75] to-[#2563eb] text-white flex items-center justify-center shadow-sm">
+                  <svg className="w-5 h-5" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[11px] text-slate-500 font-bold uppercase tracking-wider">Gerenciamento</p>
+                  <p className="text-[11px] text-blue-700 font-bold uppercase tracking-wider">Gerenciamento</p>
                   <ManagementReportButton
                     selectedMonth={selectedMonth}
                     selectedYear={selectedYear}
@@ -550,14 +572,14 @@ export default async function DashboardPage({
                   />
                 </div>
               </div>
-              <div className="flex items-center gap-3 px-4 py-3 rounded-2xl border border-slate-200 bg-gradient-to-r from-emerald-50 to-white hover:from-emerald-100 hover:to-white transition-colors">
-                <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center">
-                  <svg className="w-5 h-5 text-emerald-700" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <div className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl border border-sky-200/70 bg-gradient-to-r from-sky-50/80 to-white hover:from-sky-100/70 hover:to-white transition-all shadow-sm">
+                <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-gradient-to-br from-[#0369a1] to-[#0ea5e9] text-white flex items-center justify-center shadow-sm">
+                  <svg className="w-5 h-5" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
                   </svg>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[11px] text-slate-500 font-bold uppercase tracking-wider">Plantões escalados</p>
+                  <p className="text-[11px] text-sky-700 font-bold uppercase tracking-wider">Plantões escalados</p>
                   <ScheduledStaffReportButton
                     selectedMonth={selectedMonth}
                     selectedYear={selectedYear}
@@ -569,6 +591,7 @@ export default async function DashboardPage({
           </div>
         </div>
       )}
+        </div>
       </div>
     </div>
   )

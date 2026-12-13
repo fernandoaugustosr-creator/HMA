@@ -2,35 +2,123 @@
 
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
-import { Quote, Sparkles } from 'lucide-react'
-import type { MotivationalPhrase } from '@/app/actions'
-import logoHma from '@/public/logo-hma.png'
+import { Calendar, Quote, Sparkles } from 'lucide-react'
+import { getNextUnseenMotivationalPhraseForCurrentUser, type MotivationalPhrase } from '@/app/actions'
+import logoHmaWhite from '@/public/logo-hma-white.png'
 
 const LAST_NONCE_KEY = 'motivational_popup_last_nonce_v1'
+const inFlightByNonce = new Map<string, Promise<MotivationalPhrase | null>>()
+
+const MONTHS_PT = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+]
+
+function formatAcailandiaToday(): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Fortaleza',
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric',
+    }).formatToParts(new Date())
+    const day = Number(parts.find(p => p.type === 'day')?.value)
+    const monthIdx = Number(parts.find(p => p.type === 'month')?.value) - 1
+    const year = parts.find(p => p.type === 'year')?.value
+    if (day && monthIdx >= 0 && monthIdx < 12 && year) {
+      return `Açailândia, ${day} de ${MONTHS_PT[monthIdx]} ${year}`
+    }
+  } catch (_) { /* fallback abaixo */ }
+  const now = new Date()
+  return `Açailândia, ${now.getDate()} de ${MONTHS_PT[now.getMonth()]} ${now.getFullYear()}`
+}
+
+function splitPhraseAndReference(rawText: string): { body: string; reference: string | null } {
+  const clean = String(rawText || '').trim()
+  const idx = clean.lastIndexOf(' — ')
+  if (idx > 0 && idx < clean.length - 3) {
+    return {
+      body: clean.slice(0, idx).trim(),
+      reference: clean.slice(idx + 3).trim(),
+    }
+  }
+  return { body: clean, reference: null }
+}
 
 export default function MotivationalPopup({
-  phrase,
+  phrase: initialPhrase = null,
   loginNonce,
 }: {
-  phrase: MotivationalPhrase | null
+  phrase?: MotivationalPhrase | null
   loginNonce: string | null
 }) {
   const [open, setOpen] = useState(false)
+  const [phrase, setPhrase] = useState<MotivationalPhrase | null>(initialPhrase)
+  const [todayLabel, setTodayLabel] = useState<string>('')
 
   useEffect(() => {
-    if (!phrase) return
     if (!loginNonce) return
-    try {
-      if (typeof window === 'undefined') return
-      const lastSeen = window.sessionStorage.getItem(LAST_NONCE_KEY)
-      if (lastSeen === loginNonce) return
-      window.sessionStorage.setItem(LAST_NONCE_KEY, loginNonce)
-      setOpen(true)
-    } catch (_) {
-      // fallback: mostra na mesma hora se storage falhar (mas só 1x/montagem)
-      setOpen(true)
+    let cancelled = false
+
+    const alreadyShownForNonce = (() => {
+      try {
+        if (typeof window === 'undefined') return false
+        return window.sessionStorage.getItem(LAST_NONCE_KEY) === loginNonce
+      } catch (_) {
+        return false
+      }
+    })()
+
+    if (alreadyShownForNonce) return
+
+    const loadPhrase = async () => {
+      try {
+        let pending = inFlightByNonce.get(loginNonce)
+        if (!pending) {
+          pending = getNextUnseenMotivationalPhraseForCurrentUser(loginNonce)
+          inFlightByNonce.set(loginNonce, pending)
+        }
+        const nextPhrase = await pending
+        if (cancelled) return
+        if (!nextPhrase) return
+
+        try {
+          window.sessionStorage.setItem(LAST_NONCE_KEY, loginNonce)
+        } catch (_) { /* noop */ }
+
+        setPhrase(nextPhrase)
+        setTodayLabel(formatAcailandiaToday())
+        setOpen(true)
+      } catch (_) {
+        if (cancelled) return
+        if (initialPhrase) {
+          try {
+            window.sessionStorage.setItem(LAST_NONCE_KEY, loginNonce)
+          } catch (_) { /* noop */ }
+          setPhrase(initialPhrase)
+          setTodayLabel(formatAcailandiaToday())
+          setOpen(true)
+        }
+      } finally {
+        inFlightByNonce.delete(loginNonce)
+      }
     }
-  }, [phrase, loginNonce])
+
+    loadPhrase()
+    return () => {
+      cancelled = true
+    }
+  }, [loginNonce, initialPhrase])
 
   const handleClose = () => {
     setOpen(false)
@@ -38,55 +126,70 @@ export default function MotivationalPopup({
 
   if (!open || !phrase) return null
 
+  const { body: phraseBody, reference: phraseRef } = splitPhraseAndReference(phrase.text)
+
   return (
     <div className="fixed inset-0 z-[9998] flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+        className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm"
         onClick={handleClose}
       />
-      <div className="relative w-full max-w-xl rounded-3xl shadow-2xl overflow-hidden border border-white/30 animate-[fadeIn_.25s_ease-out]">
-        <div className="absolute inset-0 bg-gradient-to-br from-blue-900 via-blue-700 to-indigo-600" />
-        <div className="absolute -top-20 -right-20 h-60 w-60 rounded-full bg-white/10 blur-3xl" />
-        <div className="absolute -bottom-24 -left-20 h-60 w-60 rounded-full bg-indigo-400/20 blur-3xl" />
+      <div className="relative w-full max-w-2xl rounded-3xl shadow-[0_24px_70px_rgba(15,23,42,0.45)] overflow-hidden border border-white/25 animate-[fadeIn_.25s_ease-out]">
+        <div className="absolute inset-0 bg-gradient-to-br from-[#172f75] via-[#1d4ed8] to-[#3b5bdb]" />
+        <div className="absolute -top-24 -right-24 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
+        <div className="absolute -bottom-28 -left-24 h-72 w-72 rounded-full bg-sky-300/15 blur-3xl" />
 
-        <div className="relative px-8 pt-8 pb-6 text-center">
-          {/* 🏥 LOGO HMA - CENTRALIZADO DENTRO DO CARD BRANCO */}
-          <div className="mx-auto mb-4 bg-white rounded-2xl border-2 border-white/60 shadow-lg shadow-blue-950/30 p-2 max-w-[260px] w-full flex items-center justify-center text-center">
-            <Image src={logoHma} alt="Logo HMA" width={220} height={220} className="h-24 w-auto md:h-28 object-contain mx-auto block" priority />
+        <div className="relative px-7 sm:px-10 pt-9 pb-7 text-center">
+          {/* 🏥 LOGO HMA BRANCA TRANSPARENTE — DIRETO NO GRADIENTE AZUL */}
+          <div className="mx-auto mb-5 flex justify-center">
+            <Image
+              src={logoHmaWhite}
+              alt="Logo HMA - Hospital Municipal de Açailândia"
+              width={319}
+              height={103}
+              className="w-64 sm:w-[300px] h-auto object-contain drop-shadow-[0_4px_14px_rgba(15,23,42,0.28)]"
+              priority
+            />
           </div>
 
-          {/* 🏥 NOME COMPLETO ABAIXO DA LOGO */}
-          <h2 className="text-white font-black tracking-tight leading-tight">
-            <div className="text-[17px] md:text-[18px] drop-shadow-sm">
-              Hospital Municipal
-            </div>
-            <div className="text-[16px] md:text-[17px] text-blue-100 mt-0.5 drop-shadow-sm">
-              de Açailândia
-            </div>
-          </h2>
+          <div className="my-5 h-px w-40 mx-auto bg-gradient-to-r from-transparent via-white/35 to-transparent" />
 
-          <div className="mt-4 mb-2 h-px w-24 mx-auto bg-white/30" />
-
-          <h3 className="text-yellow-100/90 text-[11px] font-black uppercase tracking-[0.25em] mb-1">
+          {/* SAUDACAO + DATA DO DIA (MAIOR E EM DESTAQUE HARMONICO) */}
+          <h3 className="text-amber-200 text-xs sm:text-[13px] font-black uppercase tracking-[0.24em] drop-shadow-sm">
             Bem-vindo(a) — Frase do Dia
           </h3>
 
-          <div className="relative">
-            <Quote size={28} className="absolute -top-2 -left-2 text-white/20" />
-            <p className="text-white text-lg md:text-xl font-semibold leading-relaxed py-4 px-3 italic drop-shadow-sm">
-              {phrase.text}
+          {todayLabel && (
+            <div className="mt-3 mb-6 flex justify-center">
+              <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/15 border border-white/25 text-white text-sm sm:text-base font-semibold tracking-wide shadow-sm backdrop-blur-sm">
+                <Calendar size={16} className="text-amber-200 shrink-0" />
+                {todayLabel}
+              </span>
+            </div>
+          )}
+
+          {/* QUADRO DA FRASE */}
+          <div className="relative rounded-2xl bg-white/[0.08] border border-white/15 px-6 sm:px-9 py-6 shadow-inner">
+            <Quote size={26} className="absolute top-3 left-4 text-white/20" />
+            <p className="text-white text-xl sm:text-[22px] font-semibold leading-relaxed italic drop-shadow-sm">
+              {phraseBody}
             </p>
-            <Quote size={28} className="absolute -bottom-2 -right-2 text-white/20 rotate-180" />
+            {phraseRef && (
+              <p className="mt-3 text-amber-100/95 text-sm sm:text-[15px] font-bold tracking-wide not-italic">
+                — {phraseRef}
+              </p>
+            )}
+            <Quote size={26} className="absolute bottom-3 right-4 text-white/20 rotate-180" />
           </div>
         </div>
 
-        <div className="relative bg-white/10 backdrop-blur border-t border-white/20 px-8 py-4 flex justify-end">
+        <div className="relative bg-white/10 backdrop-blur border-t border-white/20 px-7 sm:px-10 py-4 flex justify-end">
           <button
             onClick={handleClose}
-            className="px-8 py-2.5 rounded-xl font-bold text-blue-900 bg-white hover:bg-blue-50 shadow-lg shadow-blue-900/20 transition-all flex items-center gap-2"
+            className="px-9 py-2.5 rounded-xl font-bold text-blue-900 bg-white hover:bg-blue-50 active:scale-[0.98] shadow-lg shadow-blue-950/25 transition-all flex items-center gap-2 text-sm sm:text-base"
           >
             OK
-            <Sparkles size={15} />
+            <Sparkles size={16} />
           </button>
         </div>
       </div>

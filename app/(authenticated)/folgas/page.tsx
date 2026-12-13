@@ -1,11 +1,13 @@
 import { getTimeOffRequests, getNurses } from '@/app/actions'
 import RequestForm from './RequestForm'
 import RequestList from './RequestList'
-import { getCurrentSessionUser } from '@/lib/portal-session'
+import PageBanner from '@/components/PageBanner'
+import { getCurrentPortalConfig, getCurrentSessionUser } from '@/lib/portal-session'
 
 export const dynamic = 'force-dynamic'
 
 export default async function FolgasPage() {
+  const portalConfig = getCurrentPortalConfig()
   const user = getCurrentSessionUser()
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'COORDENACAO_GERAL' || user?.cpf === '02170025367'
 
@@ -15,26 +17,29 @@ export default async function FolgasPage() {
   ])
 
   return (
-    <div className="w-full p-4 space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Gestão de Folgas</h1>
-        <p className="text-gray-600">Solicite e acompanhe suas folgas.</p>
-      </div>
-
-      <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-        <h2 className="text-lg font-semibold mb-4 text-black">
-          {isAdmin ? 'Cadastrar Folga' : 'Nova Solicitação'}
-        </h2>
-        <RequestForm nurses={nurses} />
-      </div>
-
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-200">
-            <h2 className="text-lg font-semibold text-black">
-                {isAdmin ? 'Solicitações Recebidas' : 'Minhas Solicitações'}
-            </h2>
+    <div className="w-full">
+      <PageBanner
+        eyebrow="FALTAS E FOLGAS"
+        title="Gestão de Folgas"
+        subtitle="Solicite e acompanhe suas folgas."
+        portal={portalConfig.key === 'samu' ? 'samu' : 'hma'}
+      />
+      <div className="w-full px-4 md:px-8 py-6 space-y-6">
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+          <h2 className="text-lg font-semibold mb-4 text-black">
+            {isAdmin ? 'Cadastrar Folga' : 'Nova Solicitação'}
+          </h2>
+          <RequestForm nurses={nurses} />
         </div>
-        <RequestList requests={requests} isAdmin={isAdmin} />
+
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+          <div className="px-6 py-4 border-b border-gray-200">
+              <h2 className="text-lg font-semibold text-black">
+                  {isAdmin ? 'Solicitações Recebidas' : 'Minhas Solicitações'}
+              </h2>
+          </div>
+          <RequestList requests={requests} isAdmin={isAdmin} />
+        </div>
       </div>
     </div>
   )

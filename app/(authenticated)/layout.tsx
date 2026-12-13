@@ -10,8 +10,6 @@ import {
   logout,
   evaluateReportsPermissionsForCurrentUser,
   evaluateSidebarPermissionsForCurrentUser,
-  getRandomMotivationalPhrase,
-  type MotivationalPhrase,
 } from '@/app/actions'
 import { SESSION_IDLE_TIMEOUT_SECONDS } from '@/lib/constants'
 import { SIDEBAR_MENU_ITEMS } from '@/lib/sidebar-menu-items'
@@ -91,12 +89,6 @@ export default async function AuthenticatedLayout({
     }
   }
 
-  // 💬 Frase motivacional do dia (carregada e seeded no RSC para garantir exibição)
-  let motivationalPhrase: MotivationalPhrase | null = null
-  try {
-    motivationalPhrase = await getRandomMotivationalPhrase()
-  } catch (_) { motivationalPhrase = null }
-
   return (
     <ReportsPermissionModalProvider>
       <ReportLauncherProvider
@@ -116,11 +108,11 @@ export default async function AuthenticatedLayout({
             />
           </div>
           <main className="flex-1 flex flex-col w-full overflow-x-hidden">
-            <div className="flex-1 w-full relative bg-gradient-to-b from-slate-50 via-indigo-50/40 to-slate-100">
+            <div className="flex-1 w-full relative bg-gradient-to-b from-slate-50 via-blue-50/35 to-slate-100/90">
               <div className="absolute inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute -top-24 -left-20 h-80 w-80 rounded-full bg-indigo-400/10 blur-3xl" />
-                <div className="absolute -bottom-24 -right-20 h-80 w-80 rounded-full bg-blue-400/10 blur-3xl" />
-                <div className="absolute top-48 right-16 h-56 w-56 rounded-full bg-emerald-400/10 blur-3xl hidden md:block" />
+                <div className="absolute -top-24 -left-20 h-80 w-80 rounded-full bg-blue-400/10 blur-3xl" />
+                <div className="absolute -bottom-24 -right-20 h-80 w-80 rounded-full bg-sky-400/10 blur-3xl" />
+                <div className="absolute top-48 right-16 h-56 w-56 rounded-full bg-blue-300/10 blur-3xl hidden md:block" />
               </div>
               <div className="relative w-full">
                 {children}
@@ -128,7 +120,7 @@ export default async function AuthenticatedLayout({
             </div>
           </main>
         </div>
-        <MotivationalPopup phrase={motivationalPhrase} loginNonce={loginNonce} />
+        <MotivationalPopup loginNonce={loginNonce} />
         <IdleSessionKeeper
           idleTimeoutSeconds={SESSION_IDLE_TIMEOUT_SECONDS}
           loginPath="/"

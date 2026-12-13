@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { logCurrentSessionLogin } from '@/app/actions'
+import PageBanner from '@/components/PageBanner'
 
 interface LogsClientProps {
   loginLogs: any[]
@@ -42,18 +43,24 @@ export default function LogsClient({ loginLogs, isDirector }: LogsClientProps) {
   // We will trust user_name is populated or use ID.
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Logs de Login</h1>
-        <button
-          type="button"
-          onClick={handleCreateLoginLog}
-          disabled={logCreateLoading}
-          className="px-4 py-2 text-sm font-medium rounded-md bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
-        >
-          {logCreateLoading ? 'Registrando...' : 'Registrar acesso agora'}
-        </button>
-      </div>
+    <div className="w-full">
+      <PageBanner
+        eyebrow="SEGURANÇA E LOGS"
+        title="Logs de Login"
+        subtitle="Acompanhe os registros recentes de acesso ao sistema."
+        rightSlot={
+          <button
+            type="button"
+            onClick={handleCreateLoginLog}
+            disabled={logCreateLoading}
+            className="px-4 py-2 text-sm font-bold rounded-xl bg-white text-blue-900 hover:bg-blue-50 shadow-sm disabled:opacity-50 transition-colors"
+          >
+            {logCreateLoading ? 'Registrando...' : 'Registrar acesso agora'}
+          </button>
+        }
+      />
+
+      <div className="w-full px-4 md:px-8 py-6 space-y-6">
 
       {logCreateError && (
         <div className="bg-red-50 border-l-4 border-red-400 p-4">
@@ -100,6 +107,7 @@ export default function LogsClient({ loginLogs, isDirector }: LogsClientProps) {
             </table>
           </div>
         )}
+      </div>
       </div>
     </div>
   )

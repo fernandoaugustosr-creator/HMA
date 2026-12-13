@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { Plus, Trash2, Edit3, CheckCircle2, XCircle, Sparkles, RefreshCw, Save, X } from 'lucide-react'
+import PageBanner from '@/components/PageBanner'
 import {
   getMotivationalPhrases,
   addMotivationalPhrase,
@@ -127,7 +128,7 @@ export default function FrasesClient() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="w-full">
       {toast && (
         <div
           className={`fixed top-6 right-6 z-[100] rounded-xl px-4 py-3 shadow-xl border text-sm font-semibold transition-all ${
@@ -140,47 +141,36 @@ export default function FrasesClient() {
         </div>
       )}
 
-      {/* HEADER */}
-      <div className="bg-white/90 backdrop-blur rounded-3xl shadow-sm border border-slate-200/70 px-6 py-5">
-        <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-blue-800 via-blue-600 to-indigo-500 mb-4" />
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-blue-100 to-indigo-100 border border-blue-200/60 flex items-center justify-center shrink-0">
-              <Sparkles size={24} className="text-blue-700" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                Frases Motivacionais
-              </h1>
-              <p className="text-slate-600 font-medium mt-1 text-sm">
-                Cadastre frases que aparecerão em pop-up para TODOS os colaboradores ao entrarem no sistema.
-              </p>
-            </div>
-          </div>
-
+      <PageBanner
+        eyebrow="FRASES MOTIVACIONAIS"
+        title="Frases Motivacionais"
+        subtitle="Cadastre frases que aparecem em pop-up para todos os colaboradores ao entrarem no sistema."
+        rightSlot={
           <div className="flex items-center gap-2">
-            <div className="hidden sm:flex items-center gap-4 px-4 py-2 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="flex items-center gap-4 px-4 py-2 rounded-xl bg-white/15 border border-white/25 backdrop-blur-sm">
               <div className="flex flex-col">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total</span>
-                <span className="text-lg font-black text-slate-800">{items.length}</span>
+                <span className="text-[10px] font-bold text-blue-100 uppercase tracking-wider">Total</span>
+                <span className="text-lg font-black text-white leading-tight">{items.length}</span>
               </div>
-              <div className="h-8 w-px bg-slate-200" />
+              <div className="h-7 w-px bg-white/25" />
               <div className="flex flex-col">
-                <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Ativas</span>
-                <span className="text-lg font-black text-emerald-700">{totalAtivas}</span>
+                <span className="text-[10px] font-bold text-emerald-200 uppercase tracking-wider">Ativas</span>
+                <span className="text-lg font-black text-white leading-tight">{totalAtivas}</span>
               </div>
             </div>
             <button
               onClick={loadAll}
               disabled={loading}
               title="Atualizar lista"
-              className="h-11 w-11 flex items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 shadow-sm disabled:opacity-60"
+              className="h-11 w-11 flex items-center justify-center rounded-xl bg-white text-blue-900 hover:bg-blue-50 shadow-sm disabled:opacity-60 transition-colors"
             >
               <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
             </button>
           </div>
-        </div>
-      </div>
+        }
+      />
+
+      <div className="max-w-6xl mx-auto px-4 md:px-8 py-6 space-y-6">
 
       {/* FORM ADICIONAR */}
       <div className="bg-white rounded-3xl shadow-sm border border-slate-200/70 p-6">
@@ -351,6 +341,7 @@ export default function FrasesClient() {
 
       <div className="text-xs text-slate-400 font-semibold px-2">
         💡 Dica: frases marcadas como INATIVAS não aparecerão nos pop-ups de boas-vindas. Ideal para manter frases sazonais sem perder o histórico.
+      </div>
       </div>
     </div>
   )

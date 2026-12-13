@@ -8710,3 +8710,133 @@ export async function getRandomMotivationalPhrase(): Promise<MotivationalPhrase 
   const idx = Math.floor(Math.random() * active.length)
   return active[idx]
 }
+
+interface MotivationalUserHistory {
+  seenIds: string[]
+  lastNonce?: string
+  lastPhraseId?: string
+}
+
+const MOTIVATIONAL_USER_HISTORY_PREFIX = 'motivational_user_history_v1_'
+
+function _getMotivationalUserKey(user: any): string | null {
+  if (!user || typeof user !== 'object') return null
+  const cpf = String(user.cpf || '').replace(/\D/g, '')
+  if (cpf.length >= 6) return cpf
+  const id = String(user.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '')
+  return id || null
+}
+
+async function _readMotivationalUserHistory(userKey: string): Promise<MotivationalUserHistory> {
+  const settingsKey = `${MOTIVATIONAL_USER_HISTORY_PREFIX}${userKey}`
+  if (isLocalMode()) {
+    try {
+      const db = readDb() as any
+      const raw = db[settingsKey]
+      if (raw && typeof raw === 'object' && Array.isArray(raw.seenIds)) {
+        return {
+          seenIds: raw.seenIds.filter((x: any) => typeof x === 'string'),
+          lastNonce: typeof raw.lastNonce === 'string' ? raw.lastNonce : undefined,
+          lastPhraseId: typeof raw.lastPhraseId === 'string' ? raw.lastPhraseId : undefined,
+        }
+      }
+    } catch (_) { /* noop */ }
+    return { seenIds: [] }
+  }
+
+  const supabase = createClient()
+  try {
+    const { data, error } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', settingsKey)
+      .maybeSingle()
+    if (!error && data && typeof (data as any).value === 'string' && (data as any).value.length > 0) {
+      const parsed = JSON.parse((data as any).value)
+      if (parsed && typeof parsed === 'object' && Array.isArray(parsed.seenIds)) {
+        return {
+          seenIds: parsed.seenIds.filter((x: any) => typeof x === 'string'),
+          lastNonce: typeof parsed.lastNonce === 'string' ? parsed.lastNonce : undefined,
+          lastPhraseId: typeof parsed.lastPhraseId === 'string' ? parsed.lastPhraseId : undefined,
+        }
+      }
+    }
+  } catch (_) { /* noop */ }
+  return { seenIds: [] }
+}
+
+async function _writeMotivationalUserHistory(userKey: string, history: MotivationalUserHistory): Promise<void> {
+  const settingsKey = `${MOTIVATIONAL_USER_HISTORY_PREFIX}${userKey}`
+  if (isLocalMode()) {
+    try {
+      const db = readDb() as any
+      db[settingsKey] = history
+      writeDb(db)
+    } catch (_) { /* noop */ }
+    return
+  }
+
+  const supabase = createClient()
+  try {
+    await supabase.from('app_settings').upsert(
+      { key: settingsKey, value: JSON.stringify(history) },
+      { onConflict: 'key' }
+    )
+  } catch (_) { /* noop */ }
+}
+
+export async function getNextUnseenMotivationalPhraseForCurrentUser(
+  loginNonce?: string | null
+): Promise<MotivationalPhrase | null> {
+  const active = await getActiveMotivationalPhrases()
+  if (active.length === 0) return null
+
+  const user = getCurrentSessionUser()
+  const userKey = _getMotivationalUserKey(user)
+  if (!userKey) {
+    return active[Math.floor(Math.random() * active.length)]
+  }
+
+  const effectiveNonce = (typeof loginNonce === 'string' && loginNonce.trim())
+    ? loginNonce.trim()
+    : (typeof (user as any)?.login_nonce === 'string' ? (user as any).login_nonce.trim() : '')
+
+  const history = await _readMotivationalUserHistory(userKey)
+  const activeById = new Map(active.map(p => [p.id, p]))
+
+  // Idempotencia para o mesmo loginNonce (evita queimar frases no mesmo login)
+  if (effectiveNonce && history.lastNonce === effectiveNonce && history.lastPhraseId) {
+    const existing = activeById.get(history.lastPhraseId)
+    if (existing) return existing
+  }
+
+  // Mantem apenas IDs que continuam ativos
+  const validSeenIds = Array.from(new Set(history.seenIds.filter(id => activeById.has(id))))
+  const seenSet = new Set(validSeenIds)
+
+  // Seleciona apenas entre as frases ainda nao exibidas para esta pessoa no ciclo atual
+  const unseen = active.filter(p => !seenSet.has(p.id))
+
+  let picked: MotivationalPhrase
+  let nextSeenIds: string[]
+
+  if (unseen.length > 0) {
+    picked = unseen[Math.floor(Math.random() * unseen.length)]
+    nextSeenIds = [...validSeenIds, picked.id]
+  } else {
+    // Rodou todas as frases ativas -> reinicia ciclo evitando repetir imediatamente a ultima
+    const resetPool = active.length > 1 && history.lastPhraseId
+      ? active.filter(p => p.id !== history.lastPhraseId)
+      : active
+    picked = resetPool[Math.floor(Math.random() * resetPool.length)]
+    nextSeenIds = [picked.id]
+  }
+
+  await _writeMotivationalUserHistory(userKey, {
+    seenIds: nextSeenIds,
+    lastNonce: effectiveNonce || history.lastNonce,
+    lastPhraseId: picked.id,
+  })
+
+  return picked
+}

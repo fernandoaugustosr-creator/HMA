@@ -53,26 +53,17 @@ export default function LandingPageContent() {
   }
 
   return (
-    <div className="min-h-screen relative bg-gradient-to-b from-slate-50 via-indigo-50/40 to-slate-100 flex flex-col items-center justify-start p-4 md:p-8 pt-8 md:pt-12 font-sans overflow-y-auto print:bg-white print:p-0 print:block print:min-h-0">
+    <div className="min-h-screen relative bg-gradient-to-b from-slate-50 via-blue-50/40 to-slate-100 flex flex-col items-center justify-start p-4 md:p-8 pt-8 md:pt-12 font-sans overflow-y-auto print:bg-white print:p-0 print:block print:min-h-0">
       <div className="absolute inset-0 overflow-hidden pointer-events-none print:hidden">
-        <div className="absolute -top-24 -left-20 h-80 w-80 rounded-full bg-indigo-400/15 blur-3xl" />
-        <div className="absolute -bottom-24 -right-20 h-80 w-80 rounded-full bg-blue-400/10 blur-3xl" />
-        <div className="absolute top-48 right-16 h-56 w-56 rounded-full bg-emerald-400/10 blur-3xl hidden md:block" />
+        <div className="absolute -top-24 -left-20 h-80 w-80 rounded-full bg-blue-500/15 blur-3xl" />
+        <div className="absolute -bottom-24 -right-20 h-80 w-80 rounded-full bg-sky-400/15 blur-3xl" />
+        <div className="absolute top-48 right-16 h-56 w-56 rounded-full bg-blue-300/10 blur-3xl hidden md:block" />
       </div>
       <div className="max-w-7xl w-full flex flex-col gap-8 print:block print:max-w-none print:w-full relative">
-        <div className="bg-white/85 backdrop-blur rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/70 p-6 md:p-8 print:hidden">
-          <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-indigo-600 via-blue-600 to-emerald-500 mb-6" />
+        <div className="bg-white/95 backdrop-blur rounded-3xl shadow-[0_8px_32px_rgba(23,47,117,0.08)] border border-slate-200/80 p-6 md:p-8 print:hidden">
+          <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-[#172f75] via-[#2563eb] to-[#0284c7] mb-6" />
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
             <div className="flex items-start gap-8 justify-center lg:justify-start">
-              <Image
-                src={logoPrefeitura}
-                alt="Prefeitura de Açailândia"
-                width={160}
-                height={54}
-                className="h-12 md:h-14 w-auto object-contain pt-2"
-                priority
-              />
-              <div className="h-12 md:h-14 w-px bg-slate-200/80 self-center hidden sm:block" />
               <div className="flex flex-col items-start justify-start gap-1.5">
                 <Image
                   src={logoHma}
@@ -86,6 +77,15 @@ export default function LandingPageContent() {
                   Hospital Municipal de Açailândia
                 </p>
               </div>
+              <div className="h-12 md:h-14 w-px bg-slate-200/80 self-center hidden sm:block" />
+              <Image
+                src={logoPrefeitura}
+                alt="Prefeitura de Açailândia"
+                width={160}
+                height={54}
+                className="h-12 md:h-14 w-auto object-contain pt-2"
+                priority
+              />
             </div>
 
             <form action={formAction} className="w-full lg:w-auto">
@@ -99,7 +99,7 @@ export default function LandingPageContent() {
                     name="cpf"
                     type="text"
                     required
-                    className="appearance-none block w-full px-5 py-4 border border-slate-200/80 rounded-2xl text-slate-800 bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-300 transition-all duration-200 text-base font-bold"
+                    className="appearance-none block w-full px-5 py-4 border border-slate-200/90 rounded-2xl text-slate-800 bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 transition-all duration-200 text-base font-bold"
                     autoComplete="username"
                   />
                 </div>
@@ -112,14 +112,14 @@ export default function LandingPageContent() {
                     name="password"
                     type="password"
                     required
-                    className="appearance-none block w-full px-5 py-4 border border-slate-200/80 rounded-2xl text-slate-800 bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-300 transition-all duration-200 text-base font-bold"
+                    className="appearance-none block w-full px-5 py-4 border border-slate-200/90 rounded-2xl text-slate-800 bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 transition-all duration-200 text-base font-bold"
                     placeholder="••••••"
                     autoComplete="current-password"
                   />
                 </div>
                 <button
                   type="submit"
-                  className="w-full md:w-auto h-[56px] px-10 rounded-2xl text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200/70 transition-all duration-200 transform active:scale-[0.98] font-black"
+                  className="w-full md:w-auto h-[56px] px-10 rounded-2xl text-white bg-gradient-to-r from-[#172f75] via-[#1d4ed8] to-[#2563eb] hover:from-[#13265f] hover:to-[#1d4ed8] shadow-lg shadow-blue-900/20 transition-all duration-200 transform active:scale-[0.98] font-black"
                 >
                   Entrar
                 </button>
@@ -134,8 +134,8 @@ export default function LandingPageContent() {
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/70 p-6 md:p-8 print:p-0 print:shadow-none print:border-none">
-          <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-indigo-600 via-blue-600 to-emerald-500 mb-6 print:hidden" />
+        <div className="bg-white/95 rounded-3xl shadow-[0_8px_32px_rgba(23,47,117,0.08)] border border-slate-200/80 p-6 md:p-8 print:p-0 print:shadow-none print:border-none">
+          <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-[#172f75] via-[#2563eb] to-[#0284c7] mb-6 print:hidden" />
           <div className="flex items-center justify-between mb-8 print:hidden">
             <div>
               <h2 className="text-3xl font-black text-slate-900 tracking-tight">Escalas Publicadas</h2>

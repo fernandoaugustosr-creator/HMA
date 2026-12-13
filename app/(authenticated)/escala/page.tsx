@@ -1,4 +1,5 @@
 import Schedule from '@/components/Schedule'
+import PageBanner from '@/components/PageBanner'
 import { getCurrentPortalConfig, getCurrentSessionUser } from '@/lib/portal-session'
 
 export const dynamic = 'force-dynamic'
@@ -10,14 +11,16 @@ export default function SchedulePage({ searchParams }: { searchParams?: { tab?: 
   const isCadastro = searchParams?.tab === 'cadastro'
   return (
     <div className="w-full">
-      {isCadastro && (
-        <div className="p-4 md:p-6 pb-0">
-          <h1 className="text-xl md:text-2xl font-bold text-indigo-700">Cadastro de escalas {portalConfig.key === 'samu' ? 'SAMU' : ''}</h1>
-          <p className="text-sm text-gray-600">
-            Use a grade abaixo no modelo tipo Excel para cadastrar a escala mensal.
-          </p>
-        </div>
-      )}
+      <PageBanner
+        eyebrow="ESCALAS"
+        title={isCadastro ? 'Cadastro de Escalas' : 'Escala'}
+        subtitle={
+          isCadastro
+            ? 'Use a grade abaixo no modelo tipo Excel para cadastrar a escala mensal.'
+            : 'Consulte a escala mensal por setor.'
+        }
+        portal={portalConfig.key === 'samu' ? 'samu' : 'hma'}
+      />
       <div className="download-print-root">
         <Schedule isAdmin={isAdmin} initialUnitId={searchParams?.unit} />
       </div>
