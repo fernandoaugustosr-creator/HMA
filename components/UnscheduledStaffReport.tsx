@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { deleteNurse } from '@/app/actions'
 import logoHma from '@/public/logo-hma.png'
 import logoPrefeitura from '@/public/logo-prefeitura.png'
+import { printHtmlInHiddenIframe, resolveAssetUrl } from '@/lib/print-html'
 
 export interface UnscheduledStaffRow {
   id: string
@@ -168,12 +169,8 @@ export default function UnscheduledStaffReport({
   }, [])
 
   const handlePrint = () => {
-    const win = window.open('', '_blank', 'width=1100,height=800')
-    if (!win) {
-      window.print()
-      return
-    }
-    const origin = window.location.origin
+    const logoHmaUrl = resolveAssetUrl(logoHma.src)
+    const logoPrefeituraUrl = resolveAssetUrl(logoPrefeitura.src)
     const rowsHtml = filteredRows.map((r, idx) => `
       <tr>
         <td style="text-align:center;color:#64748b;font-weight:700;">${idx + 1}</td>
@@ -188,14 +185,16 @@ export default function UnscheduledStaffReport({
       </tr>
     `).join('')
 
-    win.document.write(`
+    const docTitle = `Relatorio_Nao_Escalados_${monthName}_${year}`
+    const html = `
       <!DOCTYPE html>
       <html lang="pt-BR">
       <head>
         <meta charset="utf-8" />
-        <title>Relatorio_Nao_Escalados_${monthName}_${year}</title>
+        <title>${escapeHtml(docTitle)}</title>
         <style>
           @page { size: A4 landscape; margin: 10mm; }
+          * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
           body { font-family: Arial, sans-serif; color: #0f172a; margin: 0; }
           .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #1d4ed8; padding-bottom: 10px; margin-bottom: 14px; }
           .header img { height: 42px; object-fit: contain; }
@@ -210,12 +209,12 @@ export default function UnscheduledStaffReport({
       </head>
       <body>
         <div class="header">
-          <img src="${escapeHtml(origin)}/logo-hma.png" alt="HMA" />
+          <img src="${escapeHtml(logoHmaUrl)}" alt="HMA" />
           <div class="title-box">
             <h1>Relatório de Profissionais Não Escalados</h1>
             <p>Hospital Municipal de Açailândia • Referência: ${escapeHtml(monthName)} / ${year} • Total exibido: ${filteredRows.length}</p>
           </div>
-          <img src="${escapeHtml(origin)}/logo-prefeitura.png" alt="Secretaria de Saúde" />
+          <img src="${escapeHtml(logoPrefeituraUrl)}" alt="Secretaria de Saúde" />
         </div>
         <table>
           <thead>
@@ -232,12 +231,8 @@ export default function UnscheduledStaffReport({
         </table>
       </body>
       </html>
-    `)
-    win.document.close()
-    setTimeout(() => {
-      win.focus()
-      win.print()
-    }, 400)
+    `
+    printHtmlInHiddenIframe(html, docTitle)
   }
 
   return (

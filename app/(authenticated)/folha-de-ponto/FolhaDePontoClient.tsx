@@ -6,6 +6,7 @@ import {
   Printer, ChevronLeft, ChevronRight, Search, X, SlidersHorizontal, AlertCircle, FileSpreadsheet,
 } from 'lucide-react'
 import logoHma from '@/public/logo-hma.png'
+import { printHtmlInHiddenIframe, resolveAssetUrl } from '@/lib/print-html'
 
 export interface FolhaEmployee {
   id: string
@@ -321,14 +322,7 @@ export default function FolhaDePontoClient({
     setPrinting(true)
 
     try {
-      const win = window.open('', '_blank', 'width=960,height=1100')
-      if (!win) {
-        alert('Permita pop-ups no navegador para abrir a impressão das folhas de ponto.')
-        setPrinting(false)
-        return
-      }
-
-      const logoUrl = `${window.location.origin}/logo-hma.png`
+      const logoUrl = resolveAssetUrl(logoHma.src)
       const pagesHtml = selectedSheets
         .map((sheet, idx) =>
           renderSheetHtml(
@@ -344,8 +338,7 @@ export default function FolhaDePontoClient({
 
       const docTitle = `Folha_de_Ponto_${period.sheetPeriodLabel.replace(/[\s/]+/g, '_')}`
 
-      win.document.open()
-      win.document.write(`<!DOCTYPE html>
+      const html = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
@@ -555,17 +548,10 @@ export default function FolhaDePontoClient({
 </head>
 <body>
   ${pagesHtml}
-  <script>
-    window.onload = function() {
-      setTimeout(function() {
-        window.focus();
-        window.print();
-      }, 350);
-    };
-  </script>
 </body>
-</html>`)
-      win.document.close()
+</html>`
+
+      printHtmlInHiddenIframe(html, docTitle)
     } finally {
       setTimeout(() => setPrinting(false), 500)
     }

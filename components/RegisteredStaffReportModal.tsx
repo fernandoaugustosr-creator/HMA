@@ -2,6 +2,9 @@
 
 import React, { useMemo, useState } from 'react'
 import { X, Printer, Search, Users, Briefcase, UserX, Clock, Calendar } from 'lucide-react'
+import logoHma from '@/public/logo-hma.png'
+import logoPrefeitura from '@/public/logo-prefeitura.png'
+import { printHtmlInHiddenIframe, resolveAssetUrl } from '@/lib/print-html'
 
 export interface RegisteredReportNurse {
   id: string
@@ -107,13 +110,9 @@ export default function RegisteredStaffReportModal({
 
   const handleGeneratePdf = () => {
     if (filteredRows.length === 0) return
-    const win = window.open('', '_blank', 'width=1100,height=850')
-    if (!win) {
-      alert('Permita pop-ups no navegador para gerar o PDF do relatório.')
-      return
-    }
 
-    const origin = window.location.origin
+    const logoHmaUrl = resolveAssetUrl(logoHma.src)
+    const logoPrefeituraUrl = resolveAssetUrl(logoPrefeitura.src)
     const nowStr = new Date().toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' })
 
     const rowsHtml = filteredRows
@@ -133,8 +132,7 @@ export default function RegisteredStaffReportModal({
 
     const fileTitle = `Relatorio_Servidores_${filterMode === 'BY_ROLE' ? selectedRoleLabel : filterMode}`.replace(/[^a-zA-Z0-9_-]+/g, '_')
 
-    win.document.open()
-    win.document.write(`<!DOCTYPE html>
+    const html = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
@@ -173,14 +171,14 @@ export default function RegisteredStaffReportModal({
 <body>
   <div class="header">
     <div class="header-left">
-      <img src="${origin}/logo-hma.png" alt="HMA" class="logo-hma" />
+      <img src="${escapeHtml(logoHmaUrl)}" alt="HMA" class="logo-hma" />
       <div>
         <div class="org-title">HOSPITAL MUNICIPAL DE AÇAILÂNDIA — HMA</div>
         <div class="org-sub">PREFEITURA MUNICIPAL DE AÇAILÂNDIA · SECRETARIA MUNICIPAL DE SAÚDE / SEMUS</div>
         <div class="org-sub">DEPARTAMENTO DE RECURSOS HUMANOS</div>
       </div>
     </div>
-    <img src="${origin}/logo-prefeitura.png" alt="Secretaria de Saúde" class="logo-semus" />
+    <img src="${escapeHtml(logoPrefeituraUrl)}" alt="Secretaria de Saúde" class="logo-semus" />
   </div>
 
   <div class="report-banner">
@@ -216,18 +214,10 @@ export default function RegisteredStaffReportModal({
     <span>Sistema de Gestão de Escalas e Servidores — HMA Açailândia/MA</span>
     <span>Total de registros: ${filteredRows.length}</span>
   </div>
-
-  <script>
-    window.onload = function() {
-      setTimeout(function() {
-        window.focus();
-        window.print();
-      }, 350);
-    };
-  </script>
 </body>
-</html>`)
-    win.document.close()
+</html>`
+
+    printHtmlInHiddenIframe(html, fileTitle)
   }
 
   return (

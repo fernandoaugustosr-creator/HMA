@@ -10,6 +10,7 @@ import {
 import { createDeclaration, deleteDeclaration, type ServerDeclaration } from '@/app/actions'
 import logoHma from '@/public/logo-hma.png'
 import logoPrefeitura from '@/public/logo-prefeitura.png'
+import { printHtmlInHiddenIframe, resolveAssetUrl } from '@/lib/print-html'
 
 interface NurseOption {
   id: string
@@ -172,14 +173,10 @@ export default function DeclaracoesClient({
   }
 
   const openPrintWindow = (decl: ServerDeclaration, qrSvgMarkup: string) => {
-    const win = window.open('', '_blank', 'width=900,height=1050')
-    if (!win) {
-      setToast({ type: 'err', msg: 'Permita pop-ups no navegador para abrir a impressão.' })
-      return
-    }
-
     const baseOrigin = origin || window.location.origin
     const verifyUrl = `${baseOrigin}/validar-declaracao/${encodeURIComponent(decl.verifyToken)}`
+    const logoHmaUrl = resolveAssetUrl(logoHma.src)
+    const logoPrefeituraUrl = resolveAssetUrl(logoPrefeitura.src)
     const paragraphsHtml = decl.bodyText
       .split(/\n+/)
       .map(p => p.trim())
@@ -187,12 +184,13 @@ export default function DeclaracoesClient({
       .map(p => `<p class="body-p">${escapeHtml(p)}</p>`)
       .join('')
 
-    win.document.write(`
+    const docTitle = `${decl.code}_${decl.nurseName.replace(/\s+/g, '_')}`
+    const html = `
       <!DOCTYPE html>
       <html lang="pt-BR">
       <head>
         <meta charset="utf-8" />
-        <title>${escapeHtml(decl.code)}_${escapeHtml(decl.nurseName.replace(/\s+/g, '_'))}</title>
+        <title>${escapeHtml(docTitle)}</title>
         <style>
           @page { size: A4 portrait; margin: 16mm 18mm 14mm 18mm; }
           * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -340,13 +338,13 @@ export default function DeclaracoesClient({
         <div class="page">
           <div>
             <div class="header">
-              <img src="${escapeHtml(baseOrigin)}/logo-hma.png" alt="HMA" />
+              <img src="${escapeHtml(logoHmaUrl)}" alt="HMA" />
               <div class="header-center">
                 <div class="l1">Prefeitura Municipal de Açailândia</div>
                 <div class="l2">Secretaria Municipal de Saúde — SEMUS</div>
                 <div class="l3">Hospital Municipal de Açailândia — HMA</div>
               </div>
-              <img src="${escapeHtml(baseOrigin)}/logo-prefeitura.png" alt="Secretaria de Saúde" />
+              <img src="${escapeHtml(logoPrefeituraUrl)}" alt="Secretaria de Saúde" />
             </div>
 
             <div class="meta-bar">
@@ -379,12 +377,8 @@ export default function DeclaracoesClient({
         </div>
       </body>
       </html>
-    `)
-    win.document.close()
-    setTimeout(() => {
-      win.focus()
-      win.print()
-    }, 450)
+    `
+    printHtmlInHiddenIframe(html, docTitle)
   }
 
   // Dispara a impressão assim que o QR SVG oculto de printQrTarget estiver montado no DOM
