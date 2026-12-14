@@ -93,6 +93,7 @@ export default function NurseCreationModal({ isOpen, onClose, onSuccess, default
   const [roles, setRoles] = useState<{ id: string, label: string }[]>([])
   const [showRoleManager, setShowRoleManager] = useState(false)
   const [selectedRole, setSelectedRole] = useState<string>('')
+  const [workload, setWorkload] = useState<string>(nurseToEdit?.workload || nurseToEdit?.carga_horaria || '')
   const [councilTypes, setCouncilTypes] = useState<string[]>(['COREN', 'CRM'])
   const [showCouncilManager, setShowCouncilManager] = useState(false)
   const [councilType, setCouncilType] = useState<string>('')
@@ -252,6 +253,7 @@ export default function NurseCreationModal({ isOpen, onClose, onSuccess, default
         setCertidaoNegativaDate(nurseToEdit.certidao_negativa_date || '')
         setCorenExpiryDate(nurseToEdit.coren_expiry_date || '')
         setSelectedRole(nurseToEdit.role || '')
+        setWorkload(nurseToEdit.workload || nurseToEdit.carga_horaria || '')
 
         // Carrega vinculos: prioriza nurseToEdit.vinculos (tabela nova), senao split do campo legado vinculo
         let inicial: NurseVinculoRow[] = []
@@ -290,6 +292,7 @@ export default function NurseCreationModal({ isOpen, onClose, onSuccess, default
         setCertidaoNegativaDate('')
         setCorenExpiryDate('')
         setSelectedRole('')
+        setWorkload('')
         setCouncilType('')
         setCouncilNumber('')
         setError(null)
@@ -1050,7 +1053,7 @@ ADD COLUMN IF NOT EXISTS snapshot_vinculos_json TEXT DEFAULT '';
           </div>
 
           <div className="grid grid-cols-12 gap-2">
-            <div className="col-span-12">
+            <div className="col-span-7">
                 <label className="block text-[11px] font-semibold text-gray-700">Cargo</label>
                 <div className="flex gap-1.5">
                   <select 
@@ -1072,6 +1075,17 @@ ADD COLUMN IF NOT EXISTS snapshot_vinculos_json TEXT DEFAULT '';
                     +
                   </button>
                 </div>
+            </div>
+            <div className="col-span-5">
+                <label className="block text-[11px] font-semibold text-gray-700">Jornada de Trabalho</label>
+                <input
+                    type="text"
+                    name="workload"
+                    value={workload}
+                    onChange={(e) => setWorkload(e.target.value)}
+                    placeholder="Ex: 30h, 40h..."
+                    className="mt-0.5 block w-full border border-gray-300 rounded-md shadow-sm p-1.5 bg-white text-black text-sm placeholder:text-gray-400"
+                />
             </div>
           </div>
 

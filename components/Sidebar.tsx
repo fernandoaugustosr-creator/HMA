@@ -126,6 +126,7 @@ export default function Sidebar({
     dashboard: <LayoutDashboard size={19} strokeWidth={2} />,
     escala: <CalendarCheck2 size={19} strokeWidth={2} />,
     servidores: <Users2 size={19} strokeWidth={2} />,
+    folha_ponto: <ClipboardList size={19} strokeWidth={2} />,
     declaracoes: <FileCheck2 size={19} strokeWidth={2} />,
     permultas: <Repeat2 size={19} strokeWidth={2} />,
     folgas: <CalendarRange size={19} strokeWidth={2} />,
@@ -164,6 +165,10 @@ export default function Sidebar({
 
     if (canSee('servidores')) {
       items.push({ name: 'Servidores', id: 'servidores', href: withBasePath('/servidores'), icon: Icons.servidores })
+    }
+
+    if (canSee('folha_ponto') && (hasExplicitPerms || isAdmin || role === 'COORDENADOR')) {
+      items.push({ name: 'Folha de Ponto', id: 'folha_ponto', href: withBasePath('/folha-de-ponto'), icon: Icons.folha_ponto })
     }
 
     if (canSee('declaracoes') && (hasExplicitPerms || isAdmin || role === 'COORDENADOR')) {

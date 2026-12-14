@@ -1532,6 +1532,79 @@ export async function deleteNurseVinculo(vinculoId: string) {
   return { success: true, message: 'Vínculo excluído.' }
 }
 
+const NURSE_WORKLOADS_SETTINGS_KEY = 'nurse_workloads_v1'
+
+async function _getNurseWorkloadsMap(): Promise<Record<string, string>> {
+  if (isLocalMode()) {
+    try {
+      const db = readDb() as any
+      const map = db?.settings?.nurse_workloads
+      return map && typeof map === 'object' ? map : {}
+    } catch {
+      return {}
+    }
+  }
+  const cached = _cacheGet<Record<string, string>>('nurse_workloads')
+  if (cached) return cached
+  try {
+    const supabase = createClient()
+    const { data, error } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', NURSE_WORKLOADS_SETTINGS_KEY)
+      .maybeSingle()
+    if (!error && data && typeof (data as any).value === 'string' && (data as any).value.length > 0) {
+      const parsed = JSON.parse((data as any).value)
+      if (parsed && typeof parsed === 'object') {
+        _cacheSet('nurse_workloads', parsed, 60_000)
+        return parsed
+      }
+    }
+  } catch { /* noop */ }
+  _cacheSet('nurse_workloads', {}, 60_000)
+  return {}
+}
+
+async function _saveNurseWorkload(nurseId: string, workload: string): Promise<void> {
+  if (!nurseId) return
+  const cleanVal = String(workload || '').trim()
+  if (isLocalMode()) {
+    try {
+      const db = readDb() as any
+      db.settings = db.settings || {}
+      db.settings.nurse_workloads = db.settings.nurse_workloads || {}
+      if (cleanVal) db.settings.nurse_workloads[nurseId] = cleanVal
+      else delete db.settings.nurse_workloads[nurseId]
+      writeDb(db)
+    } catch { /* noop */ }
+    return
+  }
+  try {
+    const supabase = createClient()
+    const { data } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', NURSE_WORKLOADS_SETTINGS_KEY)
+      .maybeSingle()
+    let current: Record<string, string> = {}
+    if (data && typeof (data as any).value === 'string' && (data as any).value.length > 0) {
+      try {
+        const parsed = JSON.parse((data as any).value)
+        if (parsed && typeof parsed === 'object') current = parsed
+      } catch { /* noop */ }
+    }
+    if (cleanVal) current[nurseId] = cleanVal
+    else delete current[nurseId]
+    await supabase.from('app_settings').upsert(
+      { key: NURSE_WORKLOADS_SETTINGS_KEY, value: JSON.stringify(current) },
+      { onConflict: 'key' }
+    )
+    _cacheInvalidate('nurse_workloads')
+  } catch (e) {
+    console.warn('Falha ao salvar jornada de trabalho do servidor:', e)
+  }
+}
+
 const _getNursesCached = cache(async () => {
   let nurses: any[] = []
   if (isLocalMode()) {
@@ -1582,8 +1655,15 @@ const _getNursesCached = cache(async () => {
     }
   }
   try {
-    const vinculos = await getNurseVinculos()
-    return _hydrateNurseVinculos(nurses, vinculos as any)
+    const [vinculos, workloadsMap] = await Promise.all([
+      getNurseVinculos(),
+      _getNurseWorkloadsMap(),
+    ])
+    const hydrated = _hydrateNurseVinculos(nurses, vinculos as any)
+    return hydrated.map((n: any) => ({
+      ...n,
+      workload: workloadsMap[String(n.id)] || n.workload || n.carga_horaria || '',
+    }))
   } catch {
     return nurses
   }
@@ -1642,6 +1722,7 @@ export async function createNurse(prevState: any, formData: FormData) {
   const email = (formData.get('email') as string) || ''
   const vinculo = formData.get('vinculo') as string
   const role = formData.get('role') as string || ''
+  const workload = String(formData.get('workload') || '').trim()
   const birthDate = (formData.get('birth_date') as string) || ''
   const certidaoNegativaDate = (formData.get('certidao_negativa_date') as string) || ''
   const corenExpiryDate = (formData.get('coren_expiry_date') as string) || ''
@@ -1746,8 +1827,10 @@ export async function createNurse(prevState: any, formData: FormData) {
     }
 
     writeDb(db)
+    if (workload) await _saveNurseWorkload(String(newNurse.id), workload)
     
     revalidatePath('/servidores')
+    revalidatePath('/folha-de-ponto')
     return { success: true, message: 'Servidor cadastrado com sucesso!', rosterId: lastRosterId, id: newNurse.id, nurseId: newNurse.id }
   }
 
@@ -1889,7 +1972,12 @@ export async function createNurse(prevState: any, formData: FormData) {
       if (insertedRoster) lastRosterId = insertedRoster.id
   }
 
+  if (insertedNurse?.id && workload) {
+    await _saveNurseWorkload(String(insertedNurse.id), workload)
+  }
+
   revalidatePath('/servidores')
+  revalidatePath('/folha-de-ponto')
   return { success: true, message: 'Servidor cadastrado com sucesso!', rosterId: lastRosterId, id: insertedNurse?.id, nurseId: insertedNurse?.id }
 }
 
@@ -7831,6 +7919,8 @@ export async function updateNurse(id: string, prevState: any, formData: FormData
   const email = (formData.get('email') as string) || ''
   const vinculo = formData.get('vinculo') as string
   const role = formData.get('role') as string
+  const hasWorkload = formData.has('workload')
+  const workload = String(formData.get('workload') || '').trim()
   const birthDate = (formData.get('birth_date') as string) || ''
   const certidaoNegativaDate = (formData.get('certidao_negativa_date') as string) || ''
   const corenExpiryDate = (formData.get('coren_expiry_date') as string) || ''
@@ -7898,6 +7988,7 @@ export async function updateNurse(id: string, prevState: any, formData: FormData
     nurse.email = email || nurse.email || ''
     nurse.vinculo = vinculo
     nurse.role = role
+    if (hasWorkload) nurse.workload = workload
     nurse.sector = sector || nurse.sector
     nurse.birth_date = birthDate
     nurse.certidao_negativa_date = certidaoNegativaDate
@@ -8081,8 +8172,13 @@ export async function updateNurse(id: string, prevState: any, formData: FormData
       }
   }
   
+  if (hasWorkload) {
+    await _saveNurseWorkload(String(id), workload)
+  }
+
   revalidatePath('/')
   revalidatePath('/servidores')
+  revalidatePath('/folha-de-ponto')
   return { success: true, message: 'Servidor atualizado com sucesso' }
 }
 

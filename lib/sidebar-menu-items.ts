@@ -8,6 +8,7 @@ export const SIDEBAR_MENU_ITEMS = [
   { id: 'dashboard',       label: 'Dashboard',          defaultLevel: 'EVERYONE' as MenuAccessLevel },
   { id: 'escala',          label: 'Escala',             defaultLevel: 'COORD_SETOR' as MenuAccessLevel },
   { id: 'servidores',      label: 'Servidores',         defaultLevel: 'COORD_SETOR' as MenuAccessLevel },
+  { id: 'folha_ponto',     label: 'Folha de Ponto',     defaultLevel: 'COORD_SETOR' as MenuAccessLevel },
   { id: 'declaracoes',     label: 'Declarações',        defaultLevel: 'COORD_SETOR' as MenuAccessLevel },
   { id: 'relatorios',      label: 'Relatórios',         defaultLevel: 'COORD_SETOR' as MenuAccessLevel },
   { id: 'permultas',       label: 'Permultas',          defaultLevel: 'COORD_GERAL_ONLY' as MenuAccessLevel },
