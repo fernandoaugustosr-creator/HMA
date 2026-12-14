@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, useCallback, Suspense, memo } from 'react
 import dynamic from 'next/dynamic'
 import { deleteNurse, getNurseSectorHistory, getSystemRoles, findDuplicateNurses, mergeNurses } from '@/app/actions'
 import { formatRole } from '@/lib/utils'
-import { Pencil, Trash2, Plus, History, Merge, Users } from 'lucide-react'
+import { Pencil, Trash2, Plus, History, Merge, Users, FileBarChart } from 'lucide-react'
 
 // Lazy Load modais PESADOS (NAO entram no first paint - carrega so quando usuario clica em Abrir)
 // Reduz ~70% bundle inicial da pagina Servidores.
@@ -21,6 +21,7 @@ const NurseCreationModal = dynamic(() => import('./NurseCreationModal'), {
 })
 const RoleManagerModal = dynamic(() => import('./RoleManagerModal'), { ssr: false })
 const CouncilTypeManagerModal = dynamic(() => import('./CouncilTypeManagerModal'), { ssr: false })
+const RegisteredStaffReportModal = dynamic(() => import('./RegisteredStaffReportModal'), { ssr: false })
 // SectorHistoryModal JA esta definido no final deste arquivo (inline). Importante: dynamic apenas modais EXTERNOS.
 
 const VINCULO_COLORS: Record<string, string> = {
@@ -354,6 +355,7 @@ export default function NurseList({
   const [bulkDeleting, setBulkDeleting] = useState(false)
   const [roles, setRoles] = useState<{ id: string, label: string }[]>([])
   const [showRoleManager, setShowRoleManager] = useState(false)
+  const [showRegisteredReport, setShowRegisteredReport] = useState(false)
   const [isDuplicatesOpen, setIsDuplicatesOpen] = useState(false)
   const [duplicateData, setDuplicateData] = useState<any>(null)
   const [duplicateLoading, setDuplicateLoading] = useState(false)
@@ -582,29 +584,42 @@ export default function NurseList({
             .catch(() => setRoles([]))
         }}
       />
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8">
-        <div className="flex justify-between items-center mb-4">
-            <h2 className="text-lg font-semibold text-gray-700">Novo Cadastro</h2>
-            <div className="flex items-center gap-2">
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 mb-6">
+        <div className="flex flex-wrap justify-between items-center gap-3">
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-800">Cadastro de Servidores</h2>
+              <p className="text-xs text-slate-500 font-medium">
+                {filteredNurses.length} de {nurses.length} servidor(es) exibido(s)
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowRegisteredReport(true)}
+                className="bg-blue-50 text-blue-800 px-3.5 py-2 rounded-xl border border-blue-200 flex items-center gap-2 hover:bg-blue-100 text-sm font-bold transition-colors"
+              >
+                <FileBarChart size={17} />
+                Relatório / PDF
+              </button>
               <button
                 onClick={loadDuplicates}
                 disabled={duplicateLoading}
-                className="bg-amber-50 text-amber-800 px-4 py-2 rounded border border-amber-200 flex items-center gap-2 hover:bg-amber-100 disabled:opacity-50"
+                className="bg-amber-50 text-amber-800 px-3.5 py-2 rounded-xl border border-amber-200 flex items-center gap-2 hover:bg-amber-100 disabled:opacity-50 text-sm font-bold transition-colors"
               >
-                <Users size={18} />
+                <Users size={17} />
                 {duplicateLoading ? 'Verificando...' : 'Duplicatas'}
               </button>
               <button
                 onClick={() => setShowRoleManager(true)}
-                className="bg-white text-gray-700 px-4 py-2 rounded border border-gray-300 flex items-center gap-2 hover:bg-gray-50"
+                className="bg-white text-slate-700 px-3.5 py-2 rounded-xl border border-slate-300 flex items-center gap-2 hover:bg-slate-50 text-sm font-bold transition-colors"
               >
                 Cargos
               </button>
               <button 
                   onClick={handleCreate}
-                  className="bg-blue-600 text-white px-4 py-2 rounded flex items-center gap-2 hover:bg-blue-700"
+                  className="bg-gradient-to-r from-[#172f75] to-[#2563eb] text-white px-4 py-2 rounded-xl flex items-center gap-2 hover:from-[#13265f] hover:to-[#1d4ed8] text-sm font-bold shadow-sm transition-all"
               >
-                  <Plus size={18} /> Adicionar
+                  <Plus size={17} /> Adicionar
               </button>
             </div>
         </div>
@@ -759,10 +774,10 @@ export default function NurseList({
               </button>
             </div>
           )}
-          <table className="min-w-full divide-y divide-gray-200 table-fixed">
+          <table className="w-full min-w-[900px] divide-y divide-gray-200 table-fixed">
           <thead className="bg-gray-50">
             <tr>
-              <th style={{ width: '3%' }} className="w-[3%] px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider text-center">
+              <th style={{ width: '4%' }} className="px-2 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider text-center">
                 <input
                   type="checkbox"
                   checked={allVisibleSelected}
@@ -770,7 +785,7 @@ export default function NurseList({
                   className="h-4 w-4"
                 />
               </th>
-              <th style={{ width: '22%' }} className="w-[22%] px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider align-top">
+              <th style={{ width: '31%' }} className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider align-top">
                 <div className="flex flex-col gap-1">
                   <span>Nome</span>
                   <input
@@ -782,10 +797,10 @@ export default function NurseList({
                   />
                 </div>
               </th>
-              <th style={{ width: '18%' }} className="w-[18%] px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Setor Laboral</th>
-              <th style={{ width: '22%' }} className="w-[22%] px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider align-top">
+              <th style={{ width: '13%' }} className="px-2 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Setor Laboral</th>
+              <th style={{ width: '19%' }} className="px-2 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider align-top">
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-1">
                     <span>Cargo</span>
                     <button
                       type="button"
@@ -801,20 +816,25 @@ export default function NurseList({
                     className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-1 text-[11px] bg-white text-gray-700"
                   >
                     <option value="ALL">Todos</option>
-                    <option value="BLANK">Vazio (Sem Cargo)</option>
+                    <option value="BLANK">Sem função (Vazio)</option>
                     {roleOptions.map((r) => (
                       <option key={r.id} value={r.id}>{r.label}</option>
                     ))}
                   </select>
                 </div>
               </th>
-              <th style={{ width: '6%' }} className="w-[6%] px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>
+              <th style={{ width: '11%' }} className="px-2 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Carga Horária</th>
+              <th style={{ width: '12%' }} className="px-2 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Nascimento</th>
+              <th style={{ width: '10%' }} className="px-2 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
-            {filteredNurses.map((nurse: any) => (
-              <tr key={nurse.id}>
-                <td className="px-2 py-4 whitespace-nowrap text-sm text-gray-500 text-center align-middle">
+            {filteredNurses.map((nurse: any) => {
+              const workloadDisplay = String(nurse.workload || nurse.carga_horaria || '').trim()
+              const birthDisplay = nurse.birth_date ? formatDatePt(nurse.birth_date) : ''
+              return (
+              <tr key={nurse.id} className="hover:bg-slate-50/70 transition-colors">
+                <td className="px-2 py-3.5 whitespace-nowrap text-sm text-gray-500 text-center align-middle">
                   <input
                     type="checkbox"
                     checked={selectedIds.includes(nurse.id)}
@@ -822,12 +842,12 @@ export default function NurseList({
                     className="h-4 w-4"
                   />
                 </td>
-                <td className="px-4 py-4 text-sm font-medium text-gray-900 align-middle">
+                <td className="px-3 py-3.5 text-sm font-medium text-gray-900 align-middle">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="truncate">{nurse.name}</div>
+                      <div className="truncate font-semibold">{nurse.name}</div>
                       <div className="text-[10px] text-gray-500 font-semibold truncate">
-                        {roleLabelLookup[String(nurse.role || '')] || formatRole(nurse.role) || 'Sem cargo'}
+                        {roleLabelLookup[String(nurse.role || '')] || formatRole(nurse.role) || 'Sem função'}
                       </div>
                       <VinculoBadges raw={nurse.vinculo} vinculos={nurse.vinculos} />
                     </div>
@@ -835,31 +855,50 @@ export default function NurseList({
                       onClick={() => handleDelete(nurse.id)}
                       disabled={loadingId === nurse.id}
                       title="Excluir este servidor"
-                      className="text-red-600 hover:text-red-900 disabled:opacity-50 flex-shrink-0 mt-0.5"
+                      className="text-red-500 hover:text-red-800 disabled:opacity-50 flex-shrink-0 mt-0.5 p-1 rounded hover:bg-red-50 transition-colors"
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={15} />
                     </button>
                   </div>
                 </td>
-                <td className="px-3 py-4 whitespace-nowrap text-sm text-center align-middle">
+                <td className="px-2 py-3.5 whitespace-nowrap text-sm text-center align-middle">
                   <SectorHistoryCell nurseId={nurse.id} nurseName={nurse.name} currentSector={nurse.sector} />
                 </td>
-                <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-600 text-center align-middle font-semibold">{roleLabelLookup[String(nurse.role || '')] || formatRole(nurse.role) || '-'}</td>
-                <td className="px-3 py-4 whitespace-nowrap text-sm align-middle">
-                  <div className="flex gap-1 justify-center">
+                <td className="px-2 py-3.5 text-xs text-gray-700 text-center align-middle font-semibold truncate" title={roleLabelLookup[String(nurse.role || '')] || formatRole(nurse.role) || 'Sem função'}>
+                  {roleLabelLookup[String(nurse.role || '')] || formatRole(nurse.role) || (
+                    <span className="inline-flex px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                      Sem função
+                    </span>
+                  )}
+                </td>
+                <td className="px-2 py-3.5 whitespace-nowrap text-center align-middle">
+                  {workloadDisplay ? (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                      {workloadDisplay}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-gray-400">—</span>
+                  )}
+                </td>
+                <td className="px-2 py-3.5 whitespace-nowrap text-xs text-gray-700 text-center align-middle font-medium">
+                  {birthDisplay && birthDisplay !== '-' ? birthDisplay : <span className="text-gray-400">—</span>}
+                </td>
+                <td className="px-2 py-3.5 whitespace-nowrap text-sm align-middle">
+                  <div className="flex justify-center">
                     <button 
                       onClick={() => handleEdit(nurse)}
-                      className="text-indigo-600 hover:text-indigo-900 flex items-center gap-1 text-xs font-bold"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/70 text-xs font-bold transition-colors"
                     >
-                      <Pencil size={15} /> Editar
+                      <Pencil size={13} /> Editar
                     </button>
                   </div>
                 </td>
               </tr>
-            ))}
+              )
+            })}
             {filteredNurses.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-6 py-4 text-center text-gray-500">Nenhum servidor cadastrado.</td>
+                <td colSpan={7} className="px-6 py-4 text-center text-gray-500">Nenhum servidor cadastrado.</td>
               </tr>
             )}
           </tbody>
@@ -886,6 +925,32 @@ export default function NurseList({
         )}
         <div className="text-xs text-gray-400 mt-3">Exibe somente o dia do mês (sem o ano).</div>
       </div>
+
+      {showRegisteredReport && (
+        <RegisteredStaffReportModal
+          isOpen={showRegisteredReport}
+          onClose={() => setShowRegisteredReport(false)}
+          nurses={nurses.map((n: any) => {
+            const vinculosArr = Array.isArray(n?.vinculos) ? n.vinculos : []
+            const ativos = vinculosArr.filter((v: any) => !String(v?.data_baixa || '').trim())
+            const vinculoDisplay = ativos.length > 0
+              ? Array.from(new Set(ativos.map((v: any) => String(v?.tipo_vinculo || '').trim().toUpperCase()).filter(Boolean))).join(' / ')
+              : String(n?.vinculo || '').trim()
+            const birthBr = n?.birth_date ? formatDatePt(n.birth_date) : ''
+            return {
+              id: String(n.id),
+              name: String(n.name || '').trim(),
+              cpf: String(n.cpf || '').trim(),
+              role: String(n.role || '').trim(),
+              roleLabel: roleLabelLookup[String(n.role || '')] || formatRole(n.role) || '',
+              vinculoDisplay,
+              workload: String(n.workload || n.carga_horaria || '').trim(),
+              birthDateBr: birthBr && birthBr !== '-' ? birthBr : '',
+              sector: String(n.sector || '').trim(),
+            }
+          })}
+        />
+      )}
 
       <NurseCreationModal 
         isOpen={isModalOpen}
